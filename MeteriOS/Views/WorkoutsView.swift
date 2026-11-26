@@ -38,6 +38,7 @@ struct WorkoutsView: View {
             .scrollContentBackground(.hidden)
             .healthPage()
             .navigationTitle("Workouts")
+            .modifier(WorkoutBackupMenu())
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
