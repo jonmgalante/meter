@@ -16,10 +16,11 @@ extension XCTestCase {
         return url
     }
 
-    @MainActor func withStore<T>(_ url: URL, _ work: (ModelContext) throws -> T) throws -> T {
+    @MainActor func withStore<T>(_ url: URL, allowsSave: Bool = true, _ work: (ModelContext) throws -> T) throws -> T {
         try autoreleasepool {
             let schema = Schema([ErgWorkout.self, ErgPiece.self])
-            let store = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url)])
+            let config = ModelConfiguration(schema: schema, url: url, allowsSave: allowsSave)
+            let store = try ModelContainer(for: schema, configurations: [config])
             return try withExtendedLifetime(store) { try work(store.mainContext) }
         }
     }
