@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 struct WorkoutDetailView: View {
     let workout: ErgWorkout
@@ -10,18 +11,18 @@ struct WorkoutDetailView: View {
                 HealthMetricHeader(
                     label: "TOTAL",
                     value: Formatters.meters(workout.totalMeters),
-                    sublabel: Formatters.shortDate(workout.startDate)
+                    sublabel: WorkoutHistory.dateLabel(workout.startDate)
                 )
 
                 if !workout.pieces.isEmpty {
                     HealthSectionHeader(title: "Pieces")
 
                     HealthCard {
-                        let pieces = workout.pieces.sorted(by: { $0.orderIndex < $1.orderIndex })
+                        let pieces = WorkoutHistory.orderedPieces(workout)
                         VStack(spacing: 0) {
-                            ForEach(pieces) { p in
+                            ForEach(pieces, id: \.persistentModelID) { p in
                                 PieceRow(piece: p)
-                                if p.id != pieces.last?.id {
+                                if p.persistentModelID != pieces.last?.persistentModelID {
                                     Divider().opacity(0.5)
                                 }
                             }
@@ -29,7 +30,7 @@ struct WorkoutDetailView: View {
                     }
                 }
 
-                if workout.extraMeters > 0 {
+                if let work = WorkoutHistory.workMeters(workout.pieces), workout.totalMeters > work {
                     HealthSectionHeader(title: "Warmup / Cooldown")
 
                     HealthCard {
@@ -37,7 +38,7 @@ struct WorkoutDetailView: View {
                             Text("Extra meters")
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Text(Formatters.meters(workout.extraMeters))
+                            Text(Formatters.meters(workout.totalMeters - work))
                                 .fontWeight(.semibold)
                                 .monospacedDigit()
                         }
@@ -86,7 +87,7 @@ private struct PieceRow: View {
 
             Spacer()
 
-            Text(Formatters.meters(piece.totalMeters))
+            Text(HistoryTarget(piece).workMeters.map { Formatters.meters($0) } ?? "—")
                 .font(.subheadline)
                 .fontWeight(.semibold)
                 .monospacedDigit()

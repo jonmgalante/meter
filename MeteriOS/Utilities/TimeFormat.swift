@@ -38,13 +38,16 @@ enum TimeFormat {
 
     static func formatSplit(_ seconds: Double?) -> String {
         guard let seconds else { return "" }
-        let m = Int(seconds) / 60
-        let s = seconds - Double(m * 60)
-        return String(format: "%d:%04.1f", m, s)
+        guard seconds.isFinite else { return "Unavailable" }
+        guard seconds >= 0, let tenths = Int(exactly: (seconds * 10).rounded()) else {
+            return "\(seconds) s"
+        }
+        return "\(tenths / 600):" + String(format: "%02d.%d", tenths % 600 / 10, tenths % 10)
     }
 
     static func formatRest(_ seconds: Int?) -> String {
         guard let seconds else { return "" }
+        if seconds < 0 { return "\(seconds) s" }
         let m = seconds / 60
         let s = seconds % 60
         return "\(m):" + String(format: "%02d", s)

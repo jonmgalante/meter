@@ -14,15 +14,24 @@
 			remoteGlobalIDString = 12565D8E2F0752E500946063;
 			remoteInfo = MeteriOS;
 		};
+		B1C000000000000000000008 /* MeteriOS proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 12565D6A2F071E5000946063 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 12565D8E2F0752E500946063;
+			remoteInfo = MeteriOS;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		BAC000000000000000000002 /* MeteriOSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = MeteriOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1C000000000000000000002 /* MeteriOSHistoryUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = MeteriOSHistoryUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		12565D8F2F0752E500946063 /* MeteriOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MeteriOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		BAC000000000000000000003 /* MeteriOSTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MeteriOSTests; sourceTree = "<group>"; };
+		B1C000000000000000000003 /* MeteriOSHistoryUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = "Tests/History/UI"; sourceTree = "<group>"; };
 		12565D902F0752E500946063 /* MeteriOS */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = MeteriOS;
@@ -32,6 +41,7 @@
 
 /* Begin PBXFrameworksBuildPhase section */
 		BAC000000000000000000005 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B1C000000000000000000005 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		12565D8C2F0752E500946063 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -47,6 +57,7 @@
 			children = (
 				12565D902F0752E500946063 /* MeteriOS */,
 				BAC000000000000000000003 /* MeteriOSTests */,
+				B1C000000000000000000003 /* MeteriOSHistoryUITests */,
 				12565D732F071E5000946063 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -56,6 +67,7 @@
 			children = (
 				12565D8F2F0752E500946063 /* MeteriOS.app */,
 				BAC000000000000000000002 /* MeteriOSTests.xctest */,
+				B1C000000000000000000002 /* MeteriOSHistoryUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -74,6 +86,18 @@
 			productName = MeteriOSTests;
 			productReference = BAC000000000000000000002 /* MeteriOSTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		B1C000000000000000000001 /* MeteriOSHistoryUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1C000000000000000000009;
+			buildPhases = (B1C000000000000000000004 /* Sources */, B1C000000000000000000005 /* Frameworks */, B1C000000000000000000006 /* Resources */);
+			buildRules = ();
+			dependencies = (B1C000000000000000000007 /* MeteriOS */);
+			fileSystemSynchronizedGroups = (B1C000000000000000000003 /* MeteriOSHistoryUITests */);
+			name = MeteriOSHistoryUITests;
+			productName = MeteriOSHistoryUITests;
+			productReference = B1C000000000000000000002 /* MeteriOSHistoryUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 		12565D8E2F0752E500946063 /* MeteriOS */ = {
 			isa = PBXNativeTarget;
@@ -108,6 +132,7 @@
 				LastUpgradeCheck = 2610;
 				TargetAttributes = {
 					BAC000000000000000000001 = {CreatedOnToolsVersion = 26.1.1; TestTargetID = 12565D8E2F0752E500946063; };
+					B1C000000000000000000001 = {CreatedOnToolsVersion = 26.1.1; TestTargetID = 12565D8E2F0752E500946063; };
 					12565D8E2F0752E500946063 = {
 						CreatedOnToolsVersion = 26.1.1;
 					};
@@ -129,12 +154,14 @@
 			targets = (
 				12565D8E2F0752E500946063 /* MeteriOS */,
 				BAC000000000000000000001 /* MeteriOSTests */,
+				B1C000000000000000000001 /* MeteriOSHistoryUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		BAC000000000000000000006 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B1C000000000000000000006 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		12565D8D2F0752E500946063 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -146,6 +173,7 @@
 
 /* Begin PBXSourcesBuildPhase section */
 		BAC000000000000000000004 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		B1C000000000000000000004 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		12565D8B2F0752E500946063 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -157,6 +185,7 @@
 
 /* Begin PBXTargetDependency section */
 		BAC000000000000000000007 /* MeteriOS */ = {isa = PBXTargetDependency; target = 12565D8E2F0752E500946063 /* MeteriOS */; targetProxy = BAC000000000000000000008 /* MeteriOS proxy */; };
+		B1C000000000000000000007 /* MeteriOS */ = {isa = PBXTargetDependency; target = 12565D8E2F0752E500946063 /* MeteriOS */; targetProxy = B1C000000000000000000008 /* MeteriOS proxy */; };
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -175,6 +204,21 @@
 			};
 			name = Debug;
 		};
+		B1C00000000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jongalante.meter.historyUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MeteriOS;
+			};
+			name = Debug;
+		};
 		BAC00000000000000000000B /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -187,6 +231,21 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MeteriOS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MeteriOS";
+			};
+			name = Release;
+		};
+		B1C00000000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jongalante.meter.historyUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MeteriOS;
 			};
 			name = Release;
 		};
@@ -381,6 +440,12 @@
 		BAC000000000000000000009 /* Build configuration list for MeteriOSTests */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (BAC00000000000000000000A /* Debug */, BAC00000000000000000000B /* Release */);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1C000000000000000000009 /* Build configuration list for MeteriOSHistoryUITests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (B1C00000000000000000000A /* Debug */, B1C00000000000000000000B /* Release */);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
