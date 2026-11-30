@@ -7,31 +7,62 @@ struct WorkoutsView: View {
     @Query(sort: \ErgWorkout.startDate, order: .reverse) private var workouts: [ErgWorkout]
 
     @State private var showingAddSheet = false
-    @State private var deleteError: String?
-
-    private var grouped: [(Date, [ErgWorkout])] {
-        let dict = Dictionary(grouping: workouts) { $0.dayKey }
-        return dict
-            .map { ($0.key, $0.value.sorted(by: { $0.startDate > $1.startDate })) }
-            .sorted(by: { $0.0 > $1.0 })
-    }
+    @State private var showingFilters = false
+    @State private var criteria = HistoryCriteria()
+    @State private var path: [HistoryRowTarget] = []
+    @State private var readError: String?
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: navigationPath) {
+            let days = criteria.sections(in: workouts)
             List {
-                ForEach(grouped, id: \.0) { day, items in
-                    Section(Formatters.shortDate(day)) {
-                        ForEach(items, id: \.persistentModelID) { w in
-                            let target = WorkoutRowID(w)
-                            NavigationLink {
-                                WorkoutDetailView(workout: w)
-                            } label: {
-                                WorkoutListRow(workout: w)
+                Section {
+                    HStack {
+                        Button("Filters", systemImage: "line.3.horizontal.decrease") { showingFilters = true }
+                        Spacer()
+                        Menu {
+                            Picker("Order", selection: $criteria.oldestFirst) {
+                                Text("Newest first").tag(false)
+                                Text("Oldest first").tag(true)
+                            }
+                        } label: {
+                            Label(criteria.oldestFirst ? "Oldest first" : "Newest first", systemImage: "arrow.up.arrow.down")
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    if criteria != HistoryCriteria() {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(criteria.descriptions.joined(separator: " · "))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Button("Clear Filters") { criteria = HistoryCriteria() }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                }
+                if days.isEmpty {
+                    Text(workouts.isEmpty ? "No workouts yet" : "No matching workouts")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(days) { day in
+                    Section(WorkoutHistory.dateLabel(day.id)) {
+                        ForEach(day.workouts, id: \.persistentModelID) { workout in
+                            let target = HistoryRowTarget(workout)
+                            NavigationLink(value: target) {
+                                WorkoutListRow(workout: workout)
+                            }
+                            .accessibilityIdentifier("history-workout")
+                            .swipeActions(edge: .leading) {
+                                Button("Show Similar", systemImage: "square.on.square") {
+                                    if let current = resolve(target) { criteria = .like(current) }
+                                }
+                                .tint(HealthStyle.accent)
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                 Button("Delete", systemImage: "trash", role: .destructive) {
-                                    do { try deletions.delete(target, visible: workouts, in: context) }
-                                    catch { deleteError = error.localizedDescription }
+                                    guard let selected = resolve(target) else { return }
+                                    do { try deletions.delete(WorkoutRowID(selected), visible: workouts.filter(criteria.predicate()), in: context) }
+                                    catch { readError = error.localizedDescription }
                                 }
                             }
                         }
@@ -42,6 +73,17 @@ struct WorkoutsView: View {
             .scrollContentBackground(.hidden)
             .healthPage()
             .navigationTitle("Workouts")
+            .searchable(text: $criteria.search, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "Title, notes, or 4x1k 2:30")
+            .searchPresentationToolbarBehavior(.avoidHidingContent)
+            .navigationDestination(for: HistoryRowTarget.self) { target in
+                if let workout = target.attached {
+                    WorkoutDetailView(workout: workout)
+                } else {
+                    ContentUnavailableView("Workout unavailable", systemImage: "list.bullet")
+                }
+            }
+            .modifier(WorkoutBackupMenu())
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -49,14 +91,38 @@ struct WorkoutsView: View {
                     } label: {
                         Image(systemName: "plus")
                     }
+                    .accessibilityLabel("Add Data")
                 }
             }
-            .sheet(isPresented: $showingAddSheet) {
-                AddDataSheet()
+            .sheet(isPresented: $showingAddSheet) { AddDataSheet() }
+            .sheet(isPresented: $showingFilters) {
+                HistoryFilterSheet(workouts: workouts, criteria: criteria) { criteria = $0 }
             }
-            .alert("Couldn’t delete workout", isPresented: Binding(
-                get: { deleteError != nil }, set: { if !$0 { deleteError = nil } }
-            )) { Button("OK") {} } message: { Text(deleteError ?? "") }
+            .alert("Could not read workouts", isPresented: Binding(
+                get: { readError != nil }, set: { if !$0 { readError = nil } }
+            )) { Button("OK") {} } message: { Text(readError ?? "") }
+        }
+    }
+
+    // A native link keeps its disclosure and accessibility behavior. A delayed
+    // activation must pass the same live identity check as the row's swipe actions.
+    private var navigationPath: Binding<[HistoryRowTarget]> {
+        Binding(get: { path }, set: { next in
+            if path.starts(with: next) {
+                path = next
+            } else if next.dropLast().elementsEqual(path), let requested = next.last, let current = resolve(requested) {
+                path.append(HistoryRowTarget(current))
+            }
+        })
+    }
+
+    private func resolve(_ target: HistoryRowTarget) -> ErgWorkout? {
+        guard HistoryRowActions.resolve(target, matching: criteria, in: workouts) != nil else { return nil }
+        do {
+            return try HistoryRowActions.resolve(target, matching: criteria, in: context.fetch(FetchDescriptor<ErgWorkout>()))
+        } catch {
+            readError = error.localizedDescription
+            return nil
         }
     }
 }
@@ -65,25 +131,33 @@ private struct WorkoutListRow: View {
     let workout: ErgWorkout
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(workout.title.isEmpty ? "Rowing" : workout.title)
-                    .font(.subheadline)
-
-                if workout.pieces.count > 0 {
-                    Text("\(workout.pieces.count) piece" + (workout.pieces.count == 1 ? "" : "s"))
+        let pieces = WorkoutHistory.orderedPieces(workout)
+        let title = workout.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        VStack(alignment: .leading, spacing: 5) {
+            if !title.isEmpty {
+                Text(title).font(.headline)
+            } else if pieces.isEmpty {
+                Text("\(workout.totalMeters.formatted()) m session").font(.headline)
+            }
+            ForEach(pieces, id: \.persistentModelID) { piece in
+                Text(HistoryTarget(piece).label)
+                    .font(title.isEmpty && piece.persistentModelID == pieces.first?.persistentModelID ? .headline : .subheadline)
+                let rest = piece.restSeconds.map { "\(TimeFormat.formatRest($0)) rest" }
+                let split = piece.avgSplitSecPer500.map { "Avg \(TimeFormat.formatSplit($0)) /500 m" }
+                if rest != nil || split != nil {
+                    Text([rest, split].compactMap { $0 }.joined(separator: " · "))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-
-            Spacer()
-
-            Text(Formatters.meters(workout.totalMeters))
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .monospacedDigit()
+            if !pieces.isEmpty {
+                let work = WorkoutHistory.workMeters(pieces).map { "\($0.formatted()) m" } ?? "unavailable"
+                Text("Work \(work) · Session \(workout.totalMeters.formatted()) m").font(.subheadline)
+            } else if !title.isEmpty {
+                Text("Session \(workout.totalMeters.formatted()) m").font(.subheadline)
+            }
         }
-        .padding(.vertical, 2)
+        .monospacedDigit()
+        .padding(.vertical, 3)
     }
 }
