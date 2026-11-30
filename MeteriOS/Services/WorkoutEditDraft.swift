@@ -1,11 +1,20 @@
 import Foundation
 
+enum GroupTargetKind { case distance, duration }
+enum DistanceEntry { case unknown, total, byRep }
+
 struct PieceDraft: Identifiable {
     let id: UUID
     var repsText: String
     var metersText: String
     var restText: String
     var splitText: String
+    var targetKind = GroupTargetKind.distance
+    var durationText = ""
+    var measuredText = ""
+    var distanceEntry = DistanceEntry.unknown
+    var achievedText = ""
+    var repMetersText = ""
 
     init(id: UUID = UUID(), repsText: String = "1", metersText: String = "",
          restText: String = "", splitText: String = "") {
@@ -24,8 +33,28 @@ struct PieceDraft: Identifiable {
         } else {
             splitText = split
         }
-        self.init(id: stored.id, repsText: String(stored.reps), metersText: String(stored.meters),
+        self.init(id: stored.id, repsText: String(stored.reps), metersText: stored.outcome.targetDurationMsPerRep == nil ? String(stored.meters) : "",
                   restText: TimeFormat.formatRest(stored.rest), splitText: splitText)
+        let outcome = stored.outcome
+        targetKind = outcome.targetDurationMsPerRep == nil ? .distance : .duration
+        durationText = outcome.targetDurationMsPerRep.map(WorkoutClock.string) ?? ""
+        measuredText = outcome.measuredGroupWorkMs.map(WorkoutClock.string) ?? ""
+        if let meters = outcome.achievedGroupMeters {
+            distanceEntry = .total
+            achievedText = String(meters)
+        } else if outcome.achievedMetersByRepData != nil {
+            distanceEntry = .byRep
+            repMetersText = outcome.repMeters?.map(String.init).joined(separator: ", ") ?? ""
+        }
+    }
+
+    init(repeating stored: PieceRecord) {
+        self.init(repsText: String(stored.reps), metersText: stored.outcome.targetDurationMsPerRep == nil ? String(stored.meters) : "",
+                  restText: TimeFormat.formatRest(stored.rest))
+        if let target = stored.outcome.targetDurationMsPerRep {
+            targetKind = .duration
+            durationText = WorkoutClock.string(target)
+        }
     }
 
     var meters: Int? {
@@ -47,8 +76,62 @@ struct PieceDraft: Identifiable {
     }
 
     var totalMeters: Int? {
-        guard let reps = Int(repsText), let meters else { return nil }
-        return Self.workMeters(reps, meters)
+        guard let reps = Int(repsText), reps > 0 else { return nil }
+        if targetKind == .distance { return meters.flatMap { Self.workMeters(reps, $0) } }
+        guard let outcome = try? updatedOutcome(from: nil, reps: reps) else { return nil }
+        return outcome.workMeters(reps: reps, metersPerRep: 0)
+    }
+
+    private func updatedOutcome(from original: PieceRecord?, reps: Int) throws -> GroupOutcome {
+        let fields = original.map { PieceDraft($0) }
+        var value = original?.outcome ?? GroupOutcome()
+        if measuredText != (fields?.measuredText ?? "") {
+            value.measuredGroupWorkMs = try Self.clock(measuredText, field: "measured group work time")
+        }
+        if targetKind == .distance {
+            if fields?.targetKind == .duration {
+                value.targetDurationMsPerRep = nil
+                value.achievedGroupMeters = nil
+                value.achievedMetersByRepData = nil
+            }
+            return value
+        }
+        if fields?.targetKind != .duration || durationText != fields?.durationText {
+            guard let target = WorkoutClock.parse(durationText), target > 0 else { throw WorkoutChangeError.invalid("target time per rep") }
+            value.targetDurationMsPerRep = target
+        }
+        if distanceEntry != fields?.distanceEntry || achievedText != fields?.achievedText || repMetersText != fields?.repMetersText {
+            value.achievedGroupMeters = nil
+            value.achievedMetersByRepData = nil
+            switch distanceEntry {
+            case .unknown: break
+            case .total:
+                let raw = achievedText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !raw.isEmpty {
+                    guard let meters = Int(raw), meters >= 0 else { throw WorkoutChangeError.invalid("achieved group meters") }
+                    value.achievedGroupMeters = meters
+                }
+            case .byRep:
+                let raw = repMetersText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !raw.isEmpty {
+                    value.achievedMetersByRepData = Data(("[" + raw + "]").utf8)
+                    guard let meters = value.repMeters, meters.count == reps, GroupOutcome.sum(meters) != nil else {
+                        throw WorkoutChangeError.invalid("one whole distance for each rep, in order")
+                    }
+                    value.achievedMetersByRepData = try JSONEncoder().encode(meters)
+                }
+            }
+        }
+        if reps != original?.reps, value.achievedMetersByRepData != nil, value.repMeters?.count != reps {
+            throw WorkoutChangeError.invalid("one distance for each rep")
+        }
+        return value
+    }
+
+    static func clock(_ text: String, field: String) throws -> Int64? {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard let ms = WorkoutClock.parse(text) else { throw WorkoutChangeError.invalid(field) }
+        return ms
     }
 
     func record(over original: PieceRecord?, order: Int) throws -> PieceRecord {
@@ -59,7 +142,9 @@ struct PieceDraft: Identifiable {
             guard let n = Int(repsText), n > 0 else { throw WorkoutChangeError.invalid("reps") }
             result.reps = n
         }
-        if metersText != fields?.metersText {
+        if targetKind == .duration {
+            if fields?.targetKind != .duration { result.meters = 0 }
+        } else if fields?.targetKind != .distance || metersText != fields?.metersText {
             guard let meters, meters > 0 else { throw WorkoutChangeError.invalid("meters per rep") }
             result.meters = meters
         }
@@ -75,7 +160,8 @@ struct PieceDraft: Identifiable {
                 throw WorkoutChangeError.invalid("average split")
             }
         }
-        if (repsText != fields?.repsText || metersText != fields?.metersText),
+        result.outcome = try updatedOutcome(from: original, reps: result.reps)
+        if targetKind == .distance && (repsText != fields?.repsText || metersText != fields?.metersText),
            result.reps > 0, result.meters > 0, Self.workMeters(result.reps, result.meters) == nil {
             throw WorkoutChangeError.invalid("group distance")
         }
@@ -83,11 +169,21 @@ struct PieceDraft: Identifiable {
     }
 }
 
-struct WorkoutDraft {
+struct WorkoutDraft: Identifiable {
     let id: UUID
     var date: Date
     var title: String
-    var totalText: String
+    private var enteredTotal: String?
+    var previous: WorkoutRecord?
+    var elapsedText = ""
+    var totalText: String {
+        get {
+            if let enteredTotal { return enteredTotal }
+            guard previous != nil, !pieces.isEmpty, let workMeters else { return "" }
+            return String(workMeters)
+        }
+        set { enteredTotal = newValue }
+    }
     var notes: String
     var pieces: [PieceDraft]
 
@@ -95,19 +191,31 @@ struct WorkoutDraft {
         id = record?.id ?? UUID()
         date = record?.startDate ?? .now
         title = record?.title ?? ""
-        totalText = record.map { String($0.total) } ?? ""
+        enteredTotal = record.map { String($0.total) }
+        elapsedText = record?.sessionElapsedMs.map(WorkoutClock.string) ?? ""
         notes = record?.notes ?? ""
         pieces = record?.pieces.map { PieceDraft($0) } ?? [PieceDraft(metersText: "2000")]
     }
 
+    init(repeating record: WorkoutRecord, now: Date = .now) {
+        self.init()
+        date = now
+        previous = record
+        pieces = record.pieces.map { PieceDraft(repeating: $0) }
+    }
+
     var values: NewWorkout? {
-        guard let total = Int(totalText), total >= 0, workMeters != nil else { return nil }
+        guard let total = Int(totalText), total >= 0 else { return nil }
+        let elapsed: Int64?
+        do { elapsed = try PieceDraft.clock(elapsedText, field: "session elapsed time") } catch { return nil }
         var groups: [NewWorkout.Group] = []
         for piece in pieces {
             guard let p = try? piece.record(over: nil, order: groups.count) else { return nil }
-            groups.append(NewWorkout.Group(id: p.id, reps: p.reps, meters: p.meters, rest: p.rest, split: p.split))
+            groups.append(NewWorkout.Group(id: p.id, reps: p.reps, meters: p.meters, rest: p.rest, split: p.split, outcome: p.outcome))
         }
-        return NewWorkout(id: id, day: Calendar.current.startOfDay(for: date), total: total, notes: notes, groups: groups)
+        let known = groups.compactMap { $0.outcome.workMeters(reps: $0.reps, metersPerRep: $0.meters) }
+        guard GroupOutcome.sum(known) != nil else { return nil }
+        return NewWorkout(id: id, day: Calendar.current.startOfDay(for: date), total: total, notes: notes, groups: groups, sessionElapsedMs: elapsed)
     }
 
     var workMeters: Int? {
@@ -130,6 +238,9 @@ struct WorkoutDraft {
         }
         result.title = title
         result.notes = notes
+        if elapsedText != (original.sessionElapsedMs.map(WorkoutClock.string) ?? "") {
+            result.sessionElapsedMs = try PieceDraft.clock(elapsedText, field: "session elapsed time")
+        }
         if totalText != String(original.total) {
             guard let total = Int(totalText), total >= 0 else { throw WorkoutChangeError.invalid("session total") }
             result.total = total

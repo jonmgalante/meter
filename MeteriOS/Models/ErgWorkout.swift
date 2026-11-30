@@ -12,6 +12,7 @@ final class ErgWorkout {
 
     /// Total meters rowed for the session (can include warmup/cooldown)
     var totalMeters: Int
+    var sessionElapsedMs: Int64?
 
     var notes: String
 
@@ -36,13 +37,15 @@ final class ErgWorkout {
     }
 
     /// Total meters represented by pieces
-    var piecesMeters: Int {
-        pieces.reduce(0) { $0 + $1.totalMeters }
+    var piecesMeters: Int? {
+        guard !pieces.isEmpty else { return nil }
+        return GroupOutcome.sum(pieces.map(\.totalMeters))
     }
 
     /// Warmup/cooldown/extra meters beyond pieces
-    var extraMeters: Int {
-        max(0, totalMeters - piecesMeters)
+    var extraMeters: Int? {
+        guard let work = piecesMeters, totalMeters >= work else { return nil }
+        return totalMeters - work
     }
 }
 
@@ -62,6 +65,10 @@ final class ErgPiece {
 
     /// Average split seconds per 500m (Double allows tenths: 1:59.1)
     var avgSplitSecPer500: Double?
+    var targetDurationMsPerRep: Int64?
+    var measuredGroupWorkMs: Int64?
+    var achievedGroupMeters: Int?
+    var achievedMetersByRepData: Data?
 
     init(
         orderIndex: Int,
@@ -78,5 +85,5 @@ final class ErgPiece {
         self.avgSplitSecPer500 = avgSplitSecPer500
     }
 
-    var totalMeters: Int { reps * metersPerRep }
+    var totalMeters: Int? { outcome.workMeters(reps: reps, metersPerRep: metersPerRep) }
 }

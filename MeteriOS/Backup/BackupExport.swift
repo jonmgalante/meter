@@ -4,17 +4,21 @@ extension WorkoutBackup {
     nonisolated func json() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(self)
+        return try encoder.encode(WorkoutBackup(workouts: workouts, pieces: pieces))
     }
 
     nonisolated func csv() -> Data {
-        let columnsPerGroup = 5
+        let columnsPerGroup = 11
         let groups = max(1, workouts.map(\.pieces.count).max() ?? 0)
-        var header = ["Start date (UTC)", "Workout ID", "Title", "Session total (m)", "Notes"]
+        var header = ["Start date (UTC)", "Workout ID", "Title", "Session total (m)", "Notes",
+                      "Session elapsed including rest (ms)", "Session elapsed (m:ss.fff)"]
         for index in 0..<groups {
             let group = "Group \(index + 1)"
             header += ["\(group) order index", "\(group) reps", "\(group) meters per rep (m)",
-                       "\(group) rest (s)", "\(group) recorded average split (s/500 m)"]
+                       "\(group) rest (s)", "\(group) recorded average split (s/500 m)",
+                       "\(group) target per rep (ms)", "\(group) measured work excluding rest (ms)",
+                       "\(group) achieved total (m)", "\(group) achieved meters by rep (ordered)",
+                       "\(group) target per rep (m:ss.fff)", "\(group) measured work (m:ss.fff)"]
         }
         func row(_ cells: [String]) -> String {
             cells.map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
@@ -23,7 +27,8 @@ extension WorkoutBackup {
         var result = Data(row(header).utf8)
         for workout in workouts.sorted(by: { $0.startDate.value > $1.startDate.value }) {
             var cells = [workout.startDate.displayDate, workout.id.uuidString, workout.title,
-                         String(workout.totalMeters), workout.notes]
+                         String(workout.totalMeters), workout.notes, workout.sessionElapsedMs.value.map(String.init) ?? ""]
+            cells.append(workout.sessionElapsedMs.value.map(WorkoutClock.string) ?? "")
             let links = workout.pieces.sorted { a, b in
                 let lhs = pieces[a], rhs = pieces[b]
                 if lhs.orderIndex != rhs.orderIndex { return lhs.orderIndex < rhs.orderIndex }
@@ -32,9 +37,15 @@ extension WorkoutBackup {
             }
             for link in links {
                 let p = pieces[link]
-                cells += [String(p.orderIndex), String(p.reps), String(p.metersPerRep),
+                cells += [String(p.orderIndex), String(p.reps), p.targetDurationMsPerRep.value == nil ? String(p.metersPerRep) : "",
                           p.restSeconds.value.map(String.init) ?? "",
                           p.avgSplitSecPer500.value.map { String($0.value) } ?? ""]
+                cells.append(p.targetDurationMsPerRep.value.map { String($0) } ?? "")
+                cells.append(p.measuredGroupWorkMs.value.map { String($0) } ?? "")
+                cells.append(p.achievedGroupMeters.value.map { String($0) } ?? "")
+                cells.append(p.outcome.repMeters?.map { String($0) }.joined(separator: ", ") ?? "")
+                cells.append(p.targetDurationMsPerRep.value.map(WorkoutClock.string) ?? "")
+                cells.append(p.measuredGroupWorkMs.value.map(WorkoutClock.string) ?? "")
             }
             cells += Array(repeating: "", count: columnsPerGroup * (groups - links.count))
             result.append(contentsOf: row(cells).utf8)

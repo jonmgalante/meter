@@ -2,11 +2,12 @@ import Foundation
 import SwiftData
 
 nonisolated enum ImportError: LocalizedError {
-    case wrongFormat, unsupportedVersion(Int), invalidLink, multipleOwners, unreadableFile
+    case wrongFormat, unsupportedVersion(Int), invalidLink, multipleOwners, unreadableFile, invalidOutcome
 
     var errorDescription: String? {
         switch self {
         case .wrongFormat: "Choose a Meter workout backup JSON file."
+        case .invalidOutcome: "The backup contains invalid time or achieved distance fields."
         case .unsupportedVersion(let version): "This version of Meter cannot read backup version \(version)."
         case .invalidLink: "A workout contains an invalid piece reference."
         case .multipleOwners: "A piece is linked more than once. Each stored piece can belong to one workout."
@@ -20,12 +21,7 @@ nonisolated struct ImportBackup: Sendable {
     let groups: [BackupGroup]
 
     init(data: Data) throws {
-        struct Header: Decodable { let format: String; let version: Int }
-        let decoder = JSONDecoder()
-        let header = try decoder.decode(Header.self, from: data)
-        guard header.format == WorkoutBackup.formatName else { throw ImportError.wrongFormat }
-        guard header.version == 1 else { throw ImportError.unsupportedVersion(header.version) }
-        archive = try decoder.decode(WorkoutBackup.self, from: data)
+        archive = try JSONDecoder().decode(WorkoutBackup.self, from: data)
         groups = try BackupGroup.groups(in: archive)
     }
 
@@ -92,6 +88,7 @@ extension BackupStore {
                                      restSeconds: stored.restSeconds.value, avgSplitSecPer500: stored.avgSplitSecPer500.value?.value)
                 piece.id = stored.id
                 piece.reps = stored.reps
+                piece.apply(stored.outcome)
                 context.insert(piece)
                 return piece
             }
@@ -102,6 +99,7 @@ extension BackupStore {
                 workout.id = stored.id
                 workout.startDate = stored.startDate.date
                 workout.dayKey = stored.dayKey.date
+                workout.sessionElapsedMs = stored.sessionElapsedMs.value
                 context.insert(workout)
             }
         }

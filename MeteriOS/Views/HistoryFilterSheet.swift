@@ -5,13 +5,15 @@ struct HistoryFilterSheet: View {
     @State private var draft: HistoryCriteria
     let apply: (HistoryCriteria) -> Void
     private let reps, meters, rests, totals: [Int]
+    private let durations: [Int64]
 
     init(workouts: [ErgWorkout], criteria: HistoryCriteria, apply: @escaping (HistoryCriteria) -> Void) {
         _draft = State(initialValue: criteria)
         self.apply = apply
         let pieces = workouts.flatMap(\.pieces)
         reps = Set(pieces.map(\.reps)).sorted()
-        meters = Set(pieces.map(\.metersPerRep)).sorted()
+        meters = Set(pieces.filter { $0.targetDurationMsPerRep == nil }.map(\.metersPerRep)).sorted()
+        durations = Set(pieces.compactMap(\.targetDurationMsPerRep)).sorted()
         rests = Set(pieces.compactMap(\.restSeconds)).sorted()
         totals = Set(workouts.map(\.totalMeters)).sorted()
     }
@@ -27,6 +29,10 @@ struct HistoryFilterSheet: View {
                 Section("Same recorded group") {
                     numberPicker("Reps", options: reps, selection: $draft.reps)
                     numberPicker("Distance per rep (m)", options: meters, selection: $draft.meters)
+                    Picker("Time target per rep", selection: $draft.duration) {
+                        Text("Any").tag(nil as Int64?)
+                        ForEach(durations, id: \.self) { Text(WorkoutClock.string($0)).tag(Optional($0)) }
+                    }
                     Picker("Rest", selection: $draft.rest) {
                         Text("Any").tag(HistoryCriteria.Rest.any)
                         Text("Unknown").tag(HistoryCriteria.Rest.unknown)

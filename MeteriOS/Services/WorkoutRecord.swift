@@ -19,15 +19,17 @@ struct PieceRecord: Equatable {
     var meters: Int
     var rest: Int?
     var split: Double?
+    var outcome = GroupOutcome()
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.id == rhs.id && lhs.order == rhs.order && lhs.reps == rhs.reps && lhs.meters == rhs.meters &&
-        lhs.rest == rhs.rest && lhs.split?.bitPattern == rhs.split?.bitPattern
+        lhs.rest == rhs.rest && lhs.split?.bitPattern == rhs.split?.bitPattern && lhs.outcome == rhs.outcome
     }
 
     init(_ piece: ErgPiece) {
         self.init(id: piece.id, order: piece.orderIndex, reps: piece.reps, meters: piece.metersPerRep,
                   rest: piece.restSeconds, split: piece.avgSplitSecPer500)
+        outcome = piece.outcome
     }
 
     init(id: UUID, order: Int, reps: Int, meters: Int, rest: Int?, split: Double?) {
@@ -44,10 +46,12 @@ struct PieceRecord: Equatable {
                              restSeconds: rest, avgSplitSecPer500: split)
         piece.id = id
         piece.reps = reps // The new-workout initializer clamps legacy values.
+        piece.apply(outcome)
         return piece
     }
 
     func patch(_ piece: ErgPiece) {
+        piece.apply(outcome)
         if order != piece.orderIndex { piece.orderIndex = order }
         if reps != piece.reps { piece.reps = reps }
         if meters != piece.metersPerRep { piece.metersPerRep = meters }
@@ -64,11 +68,12 @@ struct WorkoutRecord: Equatable {
     var total: Int
     var notes: String
     var pieces: [PieceRecord]
+    var sessionElapsedMs: Int64?
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.id == rhs.id && equalDate(lhs.startDate, rhs.startDate) && equalDate(lhs.dayKey, rhs.dayKey) &&
         lhs.title.utf8.elementsEqual(rhs.title.utf8) && lhs.total == rhs.total &&
-        lhs.notes.utf8.elementsEqual(rhs.notes.utf8) && lhs.pieces == rhs.pieces
+        lhs.notes.utf8.elementsEqual(rhs.notes.utf8) && lhs.pieces == rhs.pieces && lhs.sessionElapsedMs == rhs.sessionElapsedMs
     }
 
     static func equalDate(_ a: Date, _ b: Date) -> Bool {
@@ -80,6 +85,7 @@ struct WorkoutRecord: Equatable {
                                  notes: notes, pieces: pieces.map { $0.makePiece() })
         workout.id = id
         workout.dayKey = dayKey
+        workout.sessionElapsedMs = sessionElapsedMs
         return workout
     }
 }
@@ -90,16 +96,20 @@ struct StoredWorkout: Equatable {
     let record: WorkoutRecord
     let pieceRows: [PersistentIdentifier]
 
-    init(_ workout: ErgWorkout) {
-        let pieces = workout.pieces.sorted {
+    static func orderedPieces(_ workout: ErgWorkout) -> [ErgPiece] {
+        workout.pieces.sorted {
             if $0.orderIndex != $1.orderIndex { return $0.orderIndex < $1.orderIndex }
             if $0.id != $1.id { return $0.id < $1.id }
             return $0.persistentModelID < $1.persistentModelID
         }
+    }
+
+    init(_ workout: ErgWorkout) {
+        let pieces = Self.orderedPieces(workout)
         target = WorkoutRowID(workout)
         record = WorkoutRecord(id: workout.id, startDate: workout.startDate, dayKey: workout.dayKey,
                                title: workout.title, total: workout.totalMeters, notes: workout.notes,
-                               pieces: pieces.map { PieceRecord($0) })
+                               pieces: pieces.map { PieceRecord($0) }, sessionElapsedMs: workout.sessionElapsedMs)
         pieceRows = pieces.map(\.persistentModelID)
     }
 }

@@ -14,6 +14,11 @@ struct AddWorkoutStructuredView: View {
         _draft = State(initialValue: WorkoutDraft(edit?.original.record))
     }
 
+    init(draft: WorkoutDraft) {
+        edit = nil
+        _draft = State(initialValue: draft)
+    }
+
     var body: some View {
         Form {
             Section("Workout") {
@@ -23,11 +28,18 @@ struct AddWorkoutStructuredView: View {
                 }
                 TextField("Total meters (e.g. 6000)", text: $draft.totalText)
                     .keyboardType(.numberPad)
-                if let work = draft.workMeters {
+                VStack(alignment: .leading) {
+                    Text("Session elapsed time (including rest)").font(.subheadline)
+                    TextField("m:ss.fff", text: $draft.elapsedText)
+                        .accessibilityIdentifier("session-elapsed")
+                }
+                if !draft.pieces.isEmpty, let work = draft.workMeters {
                     LabeledContent("Pieces total", value: Formatters.meters(work))
                     if let total = Int(draft.totalText), total > work {
                         LabeledContent("Extra", value: Formatters.meters(total - work))
                     }
+                } else if !draft.pieces.isEmpty {
+                    Text("Work distance is unknown. Enter the session total in meters.").font(.footnote)
                 }
             }
 
@@ -46,7 +58,7 @@ struct AddWorkoutStructuredView: View {
                 HStack {
                     Text("Pieces")
                     Spacer()
-                    if edit != nil && draft.pieces.count > 1 { EditButton() }
+                    if (edit != nil || draft.previous != nil) && draft.pieces.count > 1 { EditButton() }
                 }
             }
 
@@ -55,14 +67,34 @@ struct AddWorkoutStructuredView: View {
                     .lineLimit(3...6)
                     .accessibilityIdentifier("workout-notes")
             }
+            if let prior = draft.previous {
+                Section("Previous results · \(Formatters.shortDate(prior.startDate))") {
+                    if !prior.title.isEmpty { Text(prior.title) }
+                    LabeledContent("Session total", value: Formatters.meters(prior.total))
+                    if !prior.pieces.isEmpty, let work = GroupOutcome.sum(prior.pieces.map {
+                        $0.outcome.workMeters(reps: $0.reps, metersPerRep: $0.meters)
+                    }), prior.total > work {
+                        LabeledContent("Extra meters", value: Formatters.meters(prior.total - work))
+                    }
+                    if let elapsed = prior.sessionElapsedMs { LabeledContent("Elapsed", value: WorkoutClock.string(elapsed)) }
+                    ForEach(prior.pieces.indices, id: \.self) { index in
+                        let group = prior.pieces[index]
+                        VStack(alignment: .leading) {
+                            Text(group.targetLabel)
+                            if let rest = group.rest { Text("Rest \(TimeFormat.formatRest(rest))").font(.footnote) }
+                            GroupResultLabels(group: group)
+                        }
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .healthPage()
-        .navigationTitle(edit == nil ? "Add Workout" : "Edit Workout")
+        .navigationTitle(edit != nil ? "Edit Workout" : draft.previous == nil ? "Add Workout" : "Repeat Workout")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if edit != nil {
+            if edit != nil || draft.previous != nil {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
             ToolbarItem(placement: .confirmationAction) {
@@ -97,6 +129,10 @@ struct PieceDraftRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Picker("Target per rep", selection: $draft.targetKind) {
+                Text("Distance").tag(GroupTargetKind.distance)
+                Text("Duration").tag(GroupTargetKind.duration)
+            }.pickerStyle(.segmented)
             HStack(spacing: 10) {
                 TextField("reps", text: $draft.repsText)
                     .keyboardType(.numberPad)
@@ -105,7 +141,11 @@ struct PieceDraftRow: View {
                 Text("×")
                     .foregroundStyle(.secondary)
 
-                TextField("meters (e.g. 1k)", text: $draft.metersText)
+                if draft.targetKind == .distance {
+                    TextField("meters (e.g. 1k)", text: $draft.metersText)
+                } else {
+                    TextField("Target time per rep (m:ss)", text: $draft.durationText)
+                }
 
                 Spacer()
 
@@ -122,6 +162,23 @@ struct PieceDraftRow: View {
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
+            VStack(alignment: .leading) {
+                Text("Measured work time for whole group (excludes rest)").font(.subheadline)
+                TextField("m:ss.fff", text: $draft.measuredText)
+                    .accessibilityIdentifier("measured-group-work")
+            }
+            if draft.targetKind == .duration {
+                Picker("Achieved distance", selection: $draft.distanceEntry) {
+                    Text("Unknown").tag(DistanceEntry.unknown)
+                    Text("Group total").tag(DistanceEntry.total)
+                    Text("By rep").tag(DistanceEntry.byRep)
+                }
+                if draft.distanceEntry == .total {
+                    TextField("Achieved meters for whole group", text: $draft.achievedText).keyboardType(.numberPad)
+                } else if draft.distanceEntry == .byRep {
+                    TextField("Meters by rep, separated by commas", text: $draft.repMetersText)
+                }
+            }
         }
         .padding(.vertical, 4)
     }

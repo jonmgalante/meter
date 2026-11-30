@@ -6,6 +6,7 @@ struct WorkoutDetailView: View {
     @Environment(\.modelContext) private var context
     @State private var editor: WorkoutEditSession?
     @State private var openError: String?
+    @State private var repeatDraft: WorkoutDraft?
 
     var body: some View {
         ScrollView {
@@ -16,12 +17,15 @@ struct WorkoutDetailView: View {
                     value: Formatters.meters(workout.totalMeters),
                     sublabel: Formatters.shortDate(workout.startDate)
                 )
+                if let elapsed = workout.sessionElapsedMs {
+                    LabeledContent("Session elapsed (including rest)", value: WorkoutClock.string(elapsed))
+                }
 
                 if !workout.pieces.isEmpty {
                     HealthSectionHeader(title: "Pieces")
 
                     HealthCard {
-                        let pieces = workout.pieces.sorted(by: { $0.orderIndex < $1.orderIndex })
+                        let pieces = StoredWorkout.orderedPieces(workout)
                         VStack(spacing: 0) {
                             ForEach(pieces, id: \.persistentModelID) { p in
                                 PieceRow(piece: p)
@@ -33,7 +37,7 @@ struct WorkoutDetailView: View {
                     }
                 }
 
-                if let extraMeters, extraMeters > 0 {
+                if let extraMeters = workout.extraMeters, extraMeters > 0 {
                     HealthSectionHeader(title: "Warmup / Cooldown")
 
                     HealthCard {
@@ -56,6 +60,10 @@ struct WorkoutDetailView: View {
                     }
                 }
 
+                Button("Repeat Workout", systemImage: "arrow.clockwise") {
+                    guard repeatDraft == nil else { return }
+                    repeatDraft = WorkoutDraft(repeating: StoredWorkout(workout).record)
+                }
                 Spacer(minLength: 8)
             }
             .padding(.horizontal, HealthStyle.pageHorizontalPadding)
@@ -77,19 +85,14 @@ struct WorkoutDetailView: View {
         .sheet(item: $editor) { session in
             NavigationStack { AddWorkoutStructuredView(editing: session) }
         }
+        .sheet(item: $repeatDraft) { draft in
+            NavigationStack { AddWorkoutStructuredView(draft: draft) }
+        }
         .alert("Couldn’t open editor", isPresented: Binding(
             get: { openError != nil }, set: { if !$0 { openError = nil } }
         )) { Button("OK") {} } message: { Text(openError ?? "") }
     }
 
-    private var extraMeters: Int? {
-        var remaining = workout.totalMeters
-        for p in workout.pieces {
-            guard let work = PieceDraft.workMeters(p.reps, p.metersPerRep), remaining >= work else { return nil }
-            remaining -= work
-        }
-        return remaining
-    }
 }
 
 private struct PieceRow: View {
@@ -98,24 +101,22 @@ private struct PieceRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(piece.reps) × \(piece.metersPerRep)m")
+                Text(PieceRecord(piece).targetLabel)
                     .font(.subheadline)
 
                 HStack(spacing: 10) {
                     if let rest = piece.restSeconds {
                         Text("Rest \(TimeFormat.formatRest(rest))")
                     }
-                    if let split = piece.avgSplitSecPer500 {
-                        Text("\(TimeFormat.formatSplit(split))/500m")
-                    }
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+                GroupResultLabels(group: PieceRecord(piece))
             }
 
             Spacer()
 
-            Text(PieceDraft.workMeters(piece.reps, piece.metersPerRep).map { Formatters.meters($0) } ?? "—")
+            Text(piece.totalMeters.map { Formatters.meters($0) } ?? "Unknown distance")
                 .font(.subheadline)
                 .fontWeight(.semibold)
                 .monospacedDigit()

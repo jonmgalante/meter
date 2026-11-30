@@ -60,11 +60,12 @@ private nonisolated enum RecordID: Hashable {
     case workout(UUID), piece(UUID)
 }
 
-private nonisolated struct GroupValue: Hashable {
+nonisolated struct GroupValue: Hashable {
     struct WorkoutValue: Hashable {
         let id: UUID
         let startDate, dayKey: WorkoutBackup.Binary64
         let totalMeters: Int
+        let sessionElapsedMs: Int64?
         // Swift String equality folds canonically equivalent Unicode spellings.
         let title, notes: Data
     }
@@ -76,12 +77,13 @@ private nonisolated struct GroupValue: Hashable {
         workout = group.workout.map {
             let w = archive.workouts[$0]
             return WorkoutValue(id: w.id, startDate: w.startDate, dayKey: w.dayKey,
-                                totalMeters: w.totalMeters, title: Data(w.title.utf8), notes: Data(w.notes.utf8))
+                                totalMeters: w.totalMeters, sessionElapsedMs: w.sessionElapsedMs.value,
+                                title: Data(w.title.utf8), notes: Data(w.notes.utf8))
         }
         pieces = group.pieces.reduce(into: [:]) { $0[archive.pieces[$1], default: 0] += 1 }
     }
 
-    var ids: [RecordID] {
+    fileprivate var ids: [RecordID] {
         var ids = pieces.keys.map { RecordID.piece($0.id) }
         if let workout { ids.append(.workout(workout.id)) }
         return ids

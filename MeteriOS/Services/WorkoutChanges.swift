@@ -52,6 +52,7 @@ final class WorkoutEditSession: Identifiable {
             if !WorkoutRecord.equalDate(workout.dayKey, desired.dayKey) { workout.dayKey = desired.dayKey }
             if !workout.title.utf8.elementsEqual(desired.title.utf8) { workout.title = desired.title }
             if workout.totalMeters != desired.total { workout.totalMeters = desired.total }
+            if workout.sessionElapsedMs != desired.sessionElapsedMs { workout.sessionElapsedMs = desired.sessionElapsedMs }
             if !workout.notes.utf8.elementsEqual(desired.notes.utf8) { workout.notes = desired.notes }
 
             let keep = Set(desired.pieces.map(\.id))

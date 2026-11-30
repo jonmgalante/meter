@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-/// In version 1 each link is a zero-based index into the archive's pieces array.
+/// In both versions each link is a zero-based index into the archive's pieces array.
 /// Original UUIDs are data, not relationship keys (the schema permits duplicates).
 nonisolated struct WorkoutBackup: Codable, Sendable {
     static let formatName = "com.jongalante.meter.workouts"
@@ -12,7 +12,7 @@ nonisolated struct WorkoutBackup: Codable, Sendable {
 
     init(workouts: [Workout], pieces: [Piece]) {
         format = Self.formatName
-        version = 1
+        version = 2
         self.workouts = workouts
         self.pieces = pieces
     }
@@ -25,6 +25,7 @@ nonisolated struct WorkoutBackup: Codable, Sendable {
         let totalMeters: Int
         let notes: String
         let pieces: [Int]
+        var sessionElapsedMs = Nullable<Int64>(nil)
     }
 
     struct Piece: Codable, Hashable, Sendable {
@@ -34,6 +35,54 @@ nonisolated struct WorkoutBackup: Codable, Sendable {
         let metersPerRep: Int
         let restSeconds: Nullable<Int>
         let avgSplitSecPer500: Nullable<Binary64>
+        var targetDurationMsPerRep = Nullable<Int64>(nil)
+        var measuredGroupWorkMs = Nullable<Int64>(nil)
+        var achievedGroupMeters = Nullable<Int>(nil)
+        var achievedMetersByRepData = Nullable<Data>(nil)
+
+        var outcome: GroupOutcome {
+            GroupOutcome(targetDurationMsPerRep: targetDurationMsPerRep.value, measuredGroupWorkMs: measuredGroupWorkMs.value,
+                         achievedGroupMeters: achievedGroupMeters.value, achievedMetersByRepData: achievedMetersByRepData.value)
+        }
+    }
+
+    // V1 has no outcomes. V2 requires each additional key, including explicit nulls.
+    private struct OldWorkout: Decodable {
+        let id: UUID
+        let startDate, dayKey: Binary64
+        let title, notes: String
+        let totalMeters: Int
+        let pieces: [Int]
+    }
+    private struct OldPiece: Decodable {
+        let id: UUID
+        let orderIndex, reps, metersPerRep: Int
+        let restSeconds: Nullable<Int>
+        let avgSplitSecPer500: Nullable<Binary64>
+    }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        format = try fields.decode(String.self, forKey: .format)
+        guard format == Self.formatName else { throw ImportError.wrongFormat }
+        version = try fields.decode(Int.self, forKey: .version)
+        switch version {
+        case 1:
+            workouts = try fields.decode([OldWorkout].self, forKey: .workouts).map {
+                Workout(id: $0.id, startDate: $0.startDate, dayKey: $0.dayKey, title: $0.title, totalMeters: $0.totalMeters,
+                        notes: $0.notes, pieces: $0.pieces)
+            }
+            pieces = try fields.decode([OldPiece].self, forKey: .pieces).map {
+                Piece(id: $0.id, orderIndex: $0.orderIndex, reps: $0.reps, metersPerRep: $0.metersPerRep,
+                      restSeconds: $0.restSeconds, avgSplitSecPer500: $0.avgSplitSecPer500)
+            }
+        case 2:
+            workouts = try fields.decode([Workout].self, forKey: .workouts)
+            pieces = try fields.decode([Piece].self, forKey: .pieces)
+            guard workouts.allSatisfy({ ($0.sessionElapsedMs.value ?? 0) >= 0 }),
+                  pieces.allSatisfy({ $0.outcome.valid(reps: $0.reps) }) else { throw ImportError.invalidOutcome }
+        default: throw ImportError.unsupportedVersion(version)
+        }
     }
 
     /// Exactly 16 hexadecimal digits. Dates use seconds since Foundation's
@@ -121,10 +170,13 @@ enum BackupStore {
             }
             return .init(id: workout.id, startDate: .init(workout.startDate.timeIntervalSinceReferenceDate),
                          dayKey: .init(workout.dayKey.timeIntervalSinceReferenceDate), title: workout.title,
-                         totalMeters: workout.totalMeters, notes: workout.notes, pieces: links)
+                         totalMeters: workout.totalMeters, notes: workout.notes, pieces: links,
+                         sessionElapsedMs: .init(workout.sessionElapsedMs))
         }, pieces: pieces.map {
             .init(id: $0.id, orderIndex: $0.orderIndex, reps: $0.reps, metersPerRep: $0.metersPerRep,
-                  restSeconds: .init($0.restSeconds), avgSplitSecPer500: .init($0.avgSplitSecPer500.map(WorkoutBackup.Binary64.init)))
+                  restSeconds: .init($0.restSeconds), avgSplitSecPer500: .init($0.avgSplitSecPer500.map(WorkoutBackup.Binary64.init)),
+                  targetDurationMsPerRep: .init($0.targetDurationMsPerRep), measuredGroupWorkMs: .init($0.measuredGroupWorkMs),
+                  achievedGroupMeters: .init($0.achievedGroupMeters), achievedMetersByRepData: .init($0.achievedMetersByRepData))
         })
     }
 }

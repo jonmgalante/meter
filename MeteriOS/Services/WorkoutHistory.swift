@@ -3,23 +3,20 @@ import SwiftData
 
 struct HistoryTarget: Equatable {
     let reps: Int
-    let meters: Int
+    let meters: Int?
+    let duration: Int64?
     let rest: Int?
 
     init(_ piece: ErgPiece) {
         reps = piece.reps
-        meters = piece.metersPerRep
+        duration = piece.targetDurationMsPerRep
+        meters = duration == nil ? piece.metersPerRep : nil
         rest = piece.restSeconds
     }
 
-    var label: String { "\(reps) × \(meters.formatted()) m" }
+    var label: String { "\(reps) × " + (duration.map(WorkoutClock.string) ?? meters.map { "\($0.formatted()) m" } ?? "—") }
     var restLabel: String { rest.map { "\(TimeFormat.formatRest($0)) rest" } ?? "Rest unknown" }
 
-    var workMeters: Int? {
-        guard reps > 0, meters > 0 else { return nil }
-        let (work, overflow) = reps.multipliedReportingOverflow(by: meters)
-        return overflow ? nil : work
-    }
 }
 
 enum WorkoutHistory {
@@ -28,7 +25,12 @@ enum WorkoutHistory {
             if $0.orderIndex != $1.orderIndex { return $0.orderIndex < $1.orderIndex }
             // Equal stored positions have no recorded sequence. Keep the same
             // target order across sessions even when UUIDs and results differ.
-            if $0.metersPerRep != $1.metersPerRep { return $0.metersPerRep < $1.metersPerRep }
+            if $0.targetDurationMsPerRep != $1.targetDurationMsPerRep {
+                guard let left = $0.targetDurationMsPerRep else { return true }
+                guard let right = $1.targetDurationMsPerRep else { return false }
+                return left < right
+            }
+            if $0.targetDurationMsPerRep == nil, $0.metersPerRep != $1.metersPerRep { return $0.metersPerRep < $1.metersPerRep }
             if $0.reps != $1.reps { return $0.reps < $1.reps }
             if $0.restSeconds != $1.restSeconds {
                 guard let left = $0.restSeconds else { return true }
@@ -42,14 +44,7 @@ enum WorkoutHistory {
 
     static func workMeters(_ pieces: [ErgPiece]) -> Int? {
         guard !pieces.isEmpty else { return nil }
-        var total = 0
-        for piece in pieces {
-            guard let meters = HistoryTarget(piece).workMeters else { return nil }
-            let (sum, overflow) = total.addingReportingOverflow(meters)
-            guard !overflow else { return nil }
-            total = sum
-        }
-        return total
+        return GroupOutcome.sum(pieces.map(\.totalMeters))
     }
 
     static func dateLabel(_ date: Date) -> String {
@@ -77,6 +72,7 @@ struct HistoryCriteria: Equatable {
     var through: Date?
     var reps: Int?
     var meters: Int?
+    var duration: Int64?
     var rest = Rest.any
     var sessionTotal: Int?
     var similar: [HistoryTarget]?
@@ -99,6 +95,7 @@ struct HistoryCriteria: Equatable {
         if let through { parts.append("Through \(WorkoutHistory.dateLabel(through))") }
         if let reps { parts.append("\(reps) reps") }
         if let meters { parts.append("\(meters.formatted()) m/rep") }
+        if let duration { parts.append("\(WorkoutClock.string(duration)) per rep") }
         switch rest {
         case .any: break
         case .unknown: parts.append("Rest unknown")
@@ -114,9 +111,12 @@ struct HistoryCriteria: Equatable {
     func predicate(calendar: Calendar = .current) -> (ErgWorkout) -> Bool {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let interval = IntervalSearch(whole: query)
+        let timed = query.wholeMatch(of: #/([0-9]+)\s*[xX×]\s*([0-9]+:[0-9:.]+)/#)
+        let timedReps = timed.flatMap { Int($0.1) }
+        let timedTarget = timed.flatMap { WorkoutClock.parse(String($0.2)) }
         let lower = from.map { calendar.startOfDay(for: $0) }
         let upper = through.flatMap { calendar.dateInterval(of: .day, for: $0)?.end }
-        let groupFilter = reps != nil || meters != nil || rest != .any
+        let groupFilter = reps != nil || meters != nil || duration != nil || rest != .any
         return { workout in
             if let sessionTotal, workout.totalMeters != sessionTotal { return false }
             if let lower, workout.dayKey < lower { return false }
@@ -132,11 +132,12 @@ struct HistoryCriteria: Equatable {
             return workout.pieces.contains { piece in
                 let target = HistoryTarget(piece)
                 guard (reps == nil || reps == target.reps), (meters == nil || meters == target.meters),
-                      rest.matches(target.rest) else { return false }
+                      duration == nil || duration == target.duration, rest.matches(target.rest) else { return false }
+                if let timedReps, let timedTarget { return target.reps == timedReps && target.duration == timedTarget }
                 if let interval { return interval.matches(target) }
                 if query.isEmpty || textMatches { return true }
                 let split = piece.avgSplitSecPer500.map { "avg \(TimeFormat.formatSplit($0)) /500 m" } ?? ""
-                return "\(target.label) \(target.reps)x\(target.meters)m \(target.restLabel) \(split)".localizedStandardContains(query)
+                return "\(target.label) \(target.restLabel) \(split)".localizedStandardContains(query)
             }
         }
     }

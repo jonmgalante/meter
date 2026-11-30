@@ -164,14 +164,21 @@ enum HighlightEngine {
     private static func best2kEverHighlight(workouts: [ErgWorkout]) -> Highlight? {
         var bestSplit: Double?
         var bestDate: Date?
+        var exactFinish: Int64?
 
         for w in workouts {
             for p in w.pieces {
-                guard p.metersPerRep == 2000 else { continue }
-                guard let split = p.avgSplitSecPer500 else { continue }
-                if bestSplit == nil || split < bestSplit! {
+                guard p.targetDurationMsPerRep == nil, p.metersPerRep == 2000 else { continue }
+                let measuredPace = p.measuredGroupWorkMs.flatMap { ms -> Double? in
+                    guard ms >= 0, p.reps > 0 else { return nil }
+                    return Double(ms) / 4000 / Double(p.reps)
+                }
+                guard let split = p.avgSplitSecPer500 ?? measuredPace, split.isFinite, split >= 0 else { continue }
+                let finish = p.reps == 1 ? p.measuredGroupWorkMs : nil
+                if bestSplit == nil || split < bestSplit! || (split == bestSplit && exactFinish == nil && finish != nil) {
                     bestSplit = split
                     bestDate = w.startDate
+                    exactFinish = finish
                 }
             }
         }
@@ -187,8 +194,9 @@ enum HighlightEngine {
             )
         }
 
-        let splitText = splitString(bestSplit)
-        let time2k = timeString(bestSplit * 4.0)
+        let splitText = TimeFormat.formatSplit(bestSplit)
+        let finishText = exactFinish.map { "Measured \(WorkoutClock.string($0)) for 2k" }
+            ?? "≈ \(TimeFormat.formatSplit(bestSplit * 4)) for 2k"
 
         let df = DateFormatter()
         df.dateStyle = .medium
@@ -199,7 +207,7 @@ enum HighlightEngine {
             title: "Best 2k Ever",
             primaryValue: "\(splitText) /500m",
             secondaryValue: df.string(from: bestDate),
-            body: "≈ \(time2k) for 2k",
+            body: finishText,
             chart: nil
         )
     }
@@ -237,15 +245,4 @@ enum HighlightEngine {
         "\(n) " + (n == 1 ? "session" : "sessions")
     }
 
-    private static func splitString(_ seconds: Double) -> String {
-        let m = Int(seconds) / 60
-        let s = seconds - Double(m * 60)
-        return String(format: "%d:%04.1f", m, s)
-    }
-
-    private static func timeString(_ seconds: Double) -> String {
-        let m = Int(seconds) / 60
-        let s = seconds - Double(m * 60)
-        return String(format: "%d:%04.1f", m, s)
-    }
 }

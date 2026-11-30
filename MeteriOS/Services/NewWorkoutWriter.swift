@@ -9,6 +9,7 @@ struct NewWorkout {
         let meters: Int
         let rest: Int?
         let split: Double?
+        var outcome = GroupOutcome()
     }
 
     let id: UUID
@@ -16,17 +17,18 @@ struct NewWorkout {
     let total: Int
     let notes: String
     let groups: [Group]
+    var sessionElapsedMs: Int64?
 
     func matches(_ workout: ErgWorkout) -> Bool {
         guard workout.id == id, workout.startDate == day, workout.dayKey == day, workout.title.isEmpty,
               workout.totalMeters == total, workout.notes.utf8.elementsEqual(notes.utf8),
-              workout.pieces.count == groups.count else { return false }
+              workout.pieces.count == groups.count, workout.sessionElapsedMs == sessionElapsedMs else { return false }
         let ordered = workout.pieces.sorted { $0.orderIndex < $1.orderIndex }
         return groups.indices.allSatisfy { i in
             let group = groups[i], stored = ordered[i]
             return stored.id == group.id && stored.orderIndex == i && stored.reps == group.reps &&
                 stored.metersPerRep == group.meters && stored.restSeconds == group.rest &&
-                stored.avgSplitSecPer500?.bitPattern == group.split?.bitPattern
+                stored.avgSplitSecPer500?.bitPattern == group.split?.bitPattern && stored.outcome == group.outcome
         }
     }
 }
@@ -86,10 +88,12 @@ final class NewWorkoutWriter {
             let piece = ErgPiece(orderIndex: index, reps: group.reps, metersPerRep: group.meters,
                                  restSeconds: group.rest, avgSplitSecPer500: group.split)
             piece.id = group.id
+            piece.apply(group.outcome)
             return piece
         }
         let workout = ErgWorkout(startDate: values.day, totalMeters: values.total, notes: values.notes, pieces: groups)
         workout.id = id
+        workout.sessionElapsedMs = values.sessionElapsedMs
         context.insert(workout)
         attempted = values
         do {
