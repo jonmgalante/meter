@@ -256,28 +256,62 @@ final class WorkoutChangeTests: XCTestCase {
         }
     }
 
-    func testPieceIdentityOwnershipAndNewGroupCollision() throws {
-        try withStore { main in
+    func testStaleEditCannotRemoveAPieceMovedToAnotherWorkout() throws {
+        let before = try read()
+        XCTAssertEqual(before.pieces[p]?.owners, [a])
+        let transferred = try withStore { main in
             let session = try edit(a, in: main)
             var form = WorkoutDraft(session.original.record)
-            let differentOwner = try XCTUnwrap(all(main).first { $0.id == b })
-            let originalOwner = try XCTUnwrap(all(main).first { $0.id == a })
-            let moved = try XCTUnwrap(originalOwner.pieces.first { $0.id == p })
-            originalOwner.pieces.removeAll { $0.id == p }
-            differentOwner.pieces.append(moved)
-            try main.save()
-            form.pieces.removeFirst()
-            XCTAssertThrowsError(try session.save(form, in: main))
+            form.pieces.removeAll { $0.id == p }
+
+            // Committing both parents' relationship changes together can persist a nil
+            // owner. Model the external transfer with one dirty parent per fixture save.
+            let detach = ModelContext(main.container)
+            detach.autosaveEnabled = false
+            let source = try XCTUnwrap(all(detach).first { $0.id == a })
+            source.pieces.removeAll { $0.id == p }
+            try detach.save()
+
+            let attach = ModelContext(main.container)
+            attach.autosaveEnabled = false
+            let destination = try XCTUnwrap(all(attach).first { $0.id == b })
+            let pieces = try attach.fetch(FetchDescriptor<ErgPiece>()).filter { $0.id == p }
+            XCTAssertEqual(pieces.count, 1)
+            destination.pieces.append(try XCTUnwrap(pieces.first))
+            try attach.save()
+
+            var workouts = before.workouts
+            workouts[a]!.links.removeAll { $0 == p }
+            workouts[b]!.links.append(p)
+            workouts[b]!.links.sort()
+            var expectedPieces = before.pieces
+            expectedPieces[p]!.owners = [b]
+            let moved = try read()
+            XCTAssertEqual(moved.workouts, workouts)
+            XCTAssertEqual(moved.pieces, expectedPieces)
+            XCTAssertEqual(moved.rows, before.rows)
+            XCTAssertEqual(Array(moved.transactions.dropLast(2)), before.transactions)
+            XCTAssertEqual(moved.changes, before.changes + [2, 2])
+
+            XCTAssertThrowsError(try session.save(form, in: main) { _ in XCTFail("Stale Edit reached save") }) { error in
+                guard case WorkoutChangeError.stale = error else { return XCTFail("Unexpected error: \(error)") }
+            }
+            return moved
         }
-        let moved = try read()
-        XCTAssertEqual(moved.pieces[p]?.owners, [b])
+        XCTAssertEqual(try read(), transferred)
+    }
+
+    func testNewGroupCannotClaimAnUnattachedPieceID() throws {
+        let before = try read()
         try withStore { main in
             let session = try edit(a, in: main)
             var form = WorkoutDraft(session.original.record)
             form.pieces.append(PieceDraft(id: EditUndoFixture.id(90), metersText: "2000"))
-            XCTAssertThrowsError(try session.save(form, in: main))
+            XCTAssertThrowsError(try session.save(form, in: main)) { error in
+                guard case WorkoutChangeError.conflict = error else { return XCTFail("Unexpected error: \(error)") }
+            }
         }
-        XCTAssertEqual(try read(), moved)
+        XCTAssertEqual(try read(), before)
     }
 
     func testDuplicateWorkoutUUIDBlocksEditDeleteAndUndo() throws {
