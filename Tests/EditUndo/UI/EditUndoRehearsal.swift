@@ -72,10 +72,23 @@ final class EditUndoRehearsal: XCTestCase {
     private func delete(_ title: String) {
         let source = row(title)
         reveal(source)
-        let start = source.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5))
-        let end = source.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5))
-        start.press(forDuration: 0.09, thenDragTo: end)
-        app.buttons["Delete"].firstMatch.tap()
+        let actions = app.buttons.matching(identifier: "Delete")
+        let action = actions.element
+        var rowFrame = source.frame
+        for _ in 0..<2 {
+            guard source.exists, source.isHittable else { return XCTFail("Lost the row for \(title)") }
+            rowFrame = source.frame
+            // A short horizontal pan reveals the button. A press can highlight a
+            // row without opening its swipe actions, especially after layout changes.
+            let start = source.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5))
+            let end = source.coordinate(withNormalizedOffset: CGVector(dx: 0.46, dy: 0.5))
+            start.press(forDuration: 0, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.15)
+            if action.waitForExistence(timeout: 2) { break }
+        }
+        XCTAssertEqual(actions.count, 1, app.debugDescription)
+        XCTAssertTrue(action.isHittable)
+        XCTAssertTrue(rowFrame.contains(CGPoint(x: action.frame.midX, y: action.frame.midY)), "Delete belongs to a different row")
+        action.tap()
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 6), app.debugDescription)
         XCTAssertFalse(source.exists)
     }
