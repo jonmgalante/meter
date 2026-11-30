@@ -32,6 +32,8 @@ def snapshot(path):
         assert len({r[0] for r in workouts}) == len(workouts)
         assert len({r[0] for r in pieces}) == len(pieces)
         return {"workouts": {r[0]: r[1:] for r in workouts}, "pieces": {r[0]: r[1:] for r in pieces},
+                "authors": rows("SELECT COALESCE(s.ZNAME,t.ZAUTHOR) FROM ATRANSACTION t LEFT JOIN ATRANSACTIONSTRING s "
+                                "ON s.Z_PK=t.ZAUTHORTS ORDER BY t.Z_PK"),
                 "transactions": rows("SELECT * FROM ATRANSACTION ORDER BY Z_PK"), "changes": rows("SELECT * FROM ACHANGE ORDER BY Z_PK")}
     finally:
         db.close()
@@ -55,6 +57,13 @@ def check(mode, old, now):
     owned = [i for i, p in ps.items() if p[-1] == a]
     if mode == "unchanged":
         assert old == now, "history or records changed"
+        return
+    if mode == "migrated":
+        assert ws == now["workouts"] and ps == now["pieces"] and old["changes"] == now["changes"]
+        n = len(old["transactions"])
+        assert old["transactions"] == now["transactions"][:n] and old["authors"] == now["authors"][:n]
+        added = now["authors"][n:]
+        assert not added or (len(added) == 1 and added[0][0].startswith("com.apple.coredata.schemamigrator: lightweight migration "))
         return
     if mode == "notes":
         ws[a][5] = "Dock note revised"
@@ -97,7 +106,7 @@ def check(mode, old, now):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["record", "unchanged", "notes", "workflow", "adds", "expired"])
+    parser.add_argument("mode", choices=["record", "unchanged", "migrated", "notes", "workflow", "adds", "expired"])
     parser.add_argument("store", type=Path)
     parser.add_argument("reference", type=Path)
     args = parser.parse_args()

@@ -166,7 +166,7 @@ final class EditUndoRehearsal: XCTestCase {
 
     func testBothManualAddRoutes() throws {
         try phase("adds")
-        app.navigationBars["Workouts"].buttons.firstMatch.tap()
+        app.navigationBars["Workouts"].buttons["Add Data"].tap()
         app.buttons["Add Workout"].tap()
         XCTAssertEqual(app.textFields["meters (e.g. 1k)"].value as? String, "2000")
         total.tap()

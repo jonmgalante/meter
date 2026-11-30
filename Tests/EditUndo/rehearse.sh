@@ -56,14 +56,15 @@ run_test() {
 ui=MeteriOSEditUITests/EditUndoRehearsal
 scheme=MeteriOSEditRehearsal
 run_test Unit MeteriOS MeteriOSTests/WorkoutChangeTests
-audit unchanged prior
+audit migrated prior
+audit record upgraded
 run_test Cancel "$scheme" "$ui/testCancelBackgroundSwipeAndUnchangedSave"
 reopen
-audit unchanged prior
+audit unchanged upgraded
 audit record after-cancel
 TEST_RUNNER_METER_EDIT_PHASE=notes run_test Notes "$scheme" "$ui/testNotesOnlyEdit"
 reopen
-audit notes prior
+audit notes upgraded
 audit record notes
 TEST_RUNNER_METER_EDIT_PHASE=workflow run_test Workflow "$scheme" "$ui/testDeleteEditUndoAcrossTabs"
 reopen
