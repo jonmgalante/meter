@@ -1,7 +1,11 @@
 import SwiftUI
+import SwiftData
 
 struct WorkoutDetailView: View {
     let workout: ErgWorkout
+    @Environment(\.modelContext) private var context
+    @State private var editor: WorkoutEditSession?
+    @State private var openError: String?
 
     var body: some View {
         ScrollView {
@@ -19,9 +23,9 @@ struct WorkoutDetailView: View {
                     HealthCard {
                         let pieces = workout.pieces.sorted(by: { $0.orderIndex < $1.orderIndex })
                         VStack(spacing: 0) {
-                            ForEach(pieces) { p in
+                            ForEach(pieces, id: \.persistentModelID) { p in
                                 PieceRow(piece: p)
-                                if p.id != pieces.last?.id {
+                                if p.persistentModelID != pieces.last?.persistentModelID {
                                     Divider().opacity(0.5)
                                 }
                             }
@@ -29,7 +33,7 @@ struct WorkoutDetailView: View {
                     }
                 }
 
-                if workout.extraMeters > 0 {
+                if let extraMeters, extraMeters > 0 {
                     HealthSectionHeader(title: "Warmup / Cooldown")
 
                     HealthCard {
@@ -37,7 +41,7 @@ struct WorkoutDetailView: View {
                             Text("Extra meters")
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Text(Formatters.meters(workout.extraMeters))
+                            Text(Formatters.meters(extraMeters))
                                 .fontWeight(.semibold)
                                 .monospacedDigit()
                         }
@@ -60,6 +64,31 @@ struct WorkoutDetailView: View {
         .healthPage()
         .navigationTitle(workout.title.isEmpty ? "Rowing" : workout.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Edit") {
+                    guard editor == nil else { return }
+                    do { editor = try WorkoutEditSession(selecting: WorkoutRowID(workout), in: context) }
+                    catch { openError = error.localizedDescription }
+                }
+                .accessibilityLabel("Edit Workout")
+            }
+        }
+        .sheet(item: $editor) { session in
+            NavigationStack { AddWorkoutStructuredView(editing: session) }
+        }
+        .alert("Couldn’t open editor", isPresented: Binding(
+            get: { openError != nil }, set: { if !$0 { openError = nil } }
+        )) { Button("OK") {} } message: { Text(openError ?? "") }
+    }
+
+    private var extraMeters: Int? {
+        var remaining = workout.totalMeters
+        for p in workout.pieces {
+            guard let work = PieceDraft.workMeters(p.reps, p.metersPerRep), remaining >= work else { return nil }
+            remaining -= work
+        }
+        return remaining
     }
 }
 
@@ -86,7 +115,7 @@ private struct PieceRow: View {
 
             Spacer()
 
-            Text(Formatters.meters(piece.totalMeters))
+            Text(PieceDraft.workMeters(piece.reps, piece.metersPerRep).map { Formatters.meters($0) } ?? "—")
                 .font(.subheadline)
                 .fontWeight(.semibold)
                 .monospacedDigit()
