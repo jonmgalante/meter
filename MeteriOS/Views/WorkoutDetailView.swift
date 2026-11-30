@@ -52,6 +52,7 @@ struct WorkoutDetailView: View {
                     }
                 }
 
+                WorkoutComparisonButton(workout: workout)
                 Spacer(minLength: 8)
             }
             .padding(.horizontal, HealthStyle.pageHorizontalPadding)
