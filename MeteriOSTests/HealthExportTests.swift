@@ -19,7 +19,7 @@ import XCTest
         guard distanceGrant == .allowed, !workout || workoutGrant == .allowed else { throw ExportFailure("Denied") }
     }
     func validate(_ v: HealthPayload, now: Date) throws {
-        guard v.meters > 0 else { throw ExportFailure("Invalid meters") }
+        guard v.meters >= 0 else { throw ExportFailure("Invalid meters") }
         try SampleLimits(earliest: .distantPast, minimum: 0, maximum: .infinity).validate(v.span, now: now)
     }
     func own(_ id: UUID, includeWorkout: Bool) async throws -> OwnHealth {

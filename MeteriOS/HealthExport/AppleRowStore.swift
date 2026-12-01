@@ -34,7 +34,7 @@ import UIKit
 
     func validate(_ value: HealthPayload, now: Date) throws {
         guard available else { throw ExportFailure("Apple Health is unavailable on this device.") }
-        guard value.meters > 0, Double(exactly: value.meters) != nil else { throw ExportFailure("Health requires a positive, exactly representable distance.") }
+        guard value.meters >= 0, Double(exactly: value.meters) != nil else { throw ExportFailure("The recorded distance must be nonnegative and exactly representable in Health.") }
         for type in value.span.kind == .workout ? [distance as HKSampleType, workouts] : [distance] {
             let limits = SampleLimits(earliest: store.earliestPermittedSampleDate(),
                                       minimum: type.isMinimumDurationRestricted ? type.minimumAllowedDuration : 0,

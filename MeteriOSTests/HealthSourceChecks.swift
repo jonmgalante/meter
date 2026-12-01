@@ -68,6 +68,34 @@ import XCTest
     func testDistanceOnly() async throws { try onlySynthetic("distance"); try await verify(false) }
     func testPromoted() async throws { try onlySynthetic("promoted"); try await verify(true) }
 
+    func testRecordedZeroDistance() async throws {
+        try onlySynthetic("zero-distance")
+        let zone = TimeZone(identifier: "America/New_York")!
+        let day = HealthSpan.calendar(zone).date(from: DateComponents(year: 2025, month: 6, day: 15))!
+        let dir = URL.temporaryDirectory.appending(path: "Meter-Synthetic-Zero-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let schema = Schema([ErgWorkout.self, ErgPiece.self])
+        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: dir.appending(path: "log.store"))])
+        let row = ErgWorkout(startDate: day, totalMeters: 0)
+        row.dayKey = day
+        container.mainContext.insert(row)
+        try container.mainContext.save()
+        let exports = HealthExports(health: bridge, journal: ExportJournal(url: dir.appending(path: "local/receipts.json")))
+        let id = row.id
+        let value = HealthPayload(meters: 0, span: try .noon(on: day, in: zone))
+        let initial = try await exports.preview(ExportRow.all(container), from: day, through: day, zone: zone)
+        let plan = try XCTUnwrap(initial.first)
+        XCTAssertEqual(plan.status, .add)
+        XCTAssertEqual(plan.value, value)
+        try await exports.export(plan, in: container)
+        let result = try await bridge.own(id, includeWorkout: true)
+        XCTAssertTrue(result.matches(value, revision: 1))
+        let again = try await exports.preview(ExportRow.all(container), from: day, through: day, zone: zone)
+        XCTAssertEqual(again.first?.status, .same)
+        XCTAssertThrowsError(try bridge.validate(.init(meters: -1, span: value.span), now: Date()))
+        try await bridge.remove(id, workout: false)
+    }
+
     func testManualRemovalAndExplicitRestore() async throws {
         try onlySynthetic("removed")
         let schema = Schema([ErgWorkout.self, ErgPiece.self])

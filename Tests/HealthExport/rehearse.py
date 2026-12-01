@@ -92,6 +92,7 @@ class Rehearsal:
         self.test("build","MeteriOSTests/HealthSourceChecks/testConfirmed2kEditDeleteAndUndo",1,"lifecycle-source",METER_HEALTH_PHASE="lifecycle")
         self.test("release","MeteriOSHealthExportUITests/HealthDisplayChecks/testRemoveSyntheticSixKilometersInHealth",1,"manual-removal",METER_HEALTH_DISPLAY="1")
         self.test("build","MeteriOSTests/HealthSourceChecks/testManualRemovalAndExplicitRestore",1,"manual-restore",METER_HEALTH_PHASE="removed")
+        self.test("build","MeteriOSTests/HealthSourceChecks/testRecordedZeroDistance",1,"zero-distance",METER_HEALTH_PHASE="zero-distance")
 
 
 def main():

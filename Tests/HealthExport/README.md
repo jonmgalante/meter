@@ -12,6 +12,6 @@ The first authorization is for Rowing Distance. The 5,000 m row includes four 1,
 
 The isolated writer tests cover DST, travel, a missing or ambiguous local row, changed totals, denied grants, an unverified association, lost acknowledgments, pause and retry, either deletion choice, Undo and a restored UUID. A separate synthetic log exercises a confirmed 2k in 7:30.7, timed revisions, deletion, Undo, opt-in from manual Save and external removal using the simulator’s real HealthKit store. All authorization requests have an empty read set.
 
-The last test swipes the unique synthetic 6 km entry in Apple Health and confirms that only the 5 km entry remains. Meter must leave that deletion alone on relaunch. An explicit restore recreates the selected distance at a higher revision. A second journal recognizes both restored app UUIDs and adopts receipts without changing any Health object.
+The manual-removal test swipes the unique synthetic 6 km entry in Apple Health and confirms that only the 5 km entry remains. Meter must leave that deletion alone on relaunch. An explicit restore recreates the selected distance at a higher revision. A second journal recognizes both restored app UUIDs and adopts receipts without changing any Health object. A separate zero-meter fixture verifies that an explicitly recorded zero can be saved once, read back and recognized on another preview.
 
 Physical-device checks remain a separate approval step. The primary phone requires independently verified recovery of its history and a passing in-place upgrade rehearsal.
