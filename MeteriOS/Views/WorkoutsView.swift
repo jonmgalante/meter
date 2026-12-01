@@ -6,6 +6,7 @@ struct WorkoutsView: View {
     @Query(sort: \ErgWorkout.startDate, order: .reverse) private var workouts: [ErgWorkout]
 
     @State private var showingAddSheet = false
+    @State private var showingHealth = false
 
     private var grouped: [(Date, [ErgWorkout])] {
         let dict = Dictionary(grouping: workouts) { $0.dayKey }
@@ -40,6 +41,9 @@ struct WorkoutsView: View {
             .navigationTitle("Workouts")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button("Apple Health export", systemImage: "heart") { showingHealth = true }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingAddSheet = true
                     } label: {
@@ -50,6 +54,7 @@ struct WorkoutsView: View {
             .sheet(isPresented: $showingAddSheet) {
                 AddDataSheet()
             }
+            .sheet(isPresented: $showingHealth) { HealthExportView() }
         }
     }
 }
