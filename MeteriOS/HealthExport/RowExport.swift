@@ -28,7 +28,7 @@ struct ExportRow: Equatable {
     static func all(_ container: ModelContainer) throws -> [Self] {
         let context = ModelContext(container)
         context.autosaveEnabled = false
-        return try context.fetch(FetchDescriptor<ErgWorkout>()).map(Self.init)
+        return try context.fetch(FetchDescriptor<ErgWorkout>()).map { Self($0) }
     }
 }
 
@@ -125,16 +125,18 @@ struct ExportEntry: Codable, Equatable {
     var receiptRevision: Int?
     var logDay: Date?
     var pending: ExportIntent?
+    var attemptedRevision: Int?
+    var removalSnapshot: OwnHealth?
     var removed = false
 }
 
-struct OwnDistance: Equatable {
+struct OwnDistance: Equatable, Codable {
     let id: UUID
     let revision: Int
     let payload: HealthPayload
 }
 
-struct OwnWorkout: Equatable {
+struct OwnWorkout: Equatable, Codable {
     let id: UUID
     let revision: Int
     let span: HealthSpan
@@ -142,7 +144,7 @@ struct OwnWorkout: Equatable {
     let meters: Double?
 }
 
-struct OwnHealth: Equatable {
+struct OwnHealth: Equatable, Codable {
     var distance: OwnDistance?
     var workout: OwnWorkout?
     var highest: Int { max(distance?.revision ?? 0, workout?.revision ?? 0) }

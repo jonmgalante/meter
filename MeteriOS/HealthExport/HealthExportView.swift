@@ -13,6 +13,7 @@ struct HealthExportView: View {
     @State private var selected: Set<UUID> = []
     @State private var timing: ExportPreview?
     @State private var working = false
+    @State private var sending = false
     @State private var notice: String?
     @State private var confirm = false
 
@@ -21,7 +22,7 @@ struct HealthExportView: View {
             Form {
                 Section("Historical rowing distance") {
                     Picker("Log time zone", selection: $zoneID) {
-                        ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { Text($0).tag($0) }
+                        ForEach(Self.zones, id: \.self) { Text($0).tag($0) }
                     }
                     .pickerStyle(.navigationLink)
                     DatePicker("From", selection: $first, displayedComponents: .date)
@@ -58,7 +59,8 @@ struct HealthExportView: View {
                                     Spacer()
                                     Text("\(item.row.meters) m")
                                 }
-                                Text("\(item.row.day.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: zone))) · \(item.status.rawValue)")
+                                let logZone = item.value.flatMap { TimeZone(identifier: $0.span.zone) } ?? zone
+                                Text("\(item.row.day.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: logZone))) · \(item.status.rawValue)")
                                 Text(item.detail).font(.footnote)
                                 if let span = item.value?.span {
                                     Text("\(span.kind == .workout ? "Indoor rowing" : "Distance") · \(span.end.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: TimeZone(identifier: span.zone) ?? zone))) · \(span.zone)")
@@ -66,20 +68,25 @@ struct HealthExportView: View {
                                 }
                                 if item.status != .ambiguous {
                                     Button("Review timing") { timing = item }
+                                        .accessibilityIdentifier("health-timing-" + item.row.id.uuidString)
+                                    if overrides[item.row.id] != nil {
+                                        Button("Use date-only distance") { overrides[item.row.id] = nil; Task { await refresh() } }
+                                    }
                                 }
                             }
                             .buttonStyle(.borderless)
                         }
                     }
                 }
+                HealthAutomaticSettings(exports: exports)
                 if let notice { Section { Text(notice) } }
             }
             .environment(\.timeZone, zone)
+            .disabled(working)
             .navigationTitle("Apple Health export")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .disabled(working)
-            .interactiveDismissDisabled(working)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.disabled(sending) } }
+            .interactiveDismissDisabled(sending)
             .onAppear {
                 guard preview == nil, let rows = try? ExportRow.all(context.container), let day = rows.map(\.day).min() else { return }
                 first = min(first, day)
@@ -88,18 +95,21 @@ struct HealthExportView: View {
             .onChange(of: last) { invalidate() }
             .onChange(of: zoneID) { overrides = [:]; invalidate() }
             .sheet(item: $timing) { item in
-                HealthTimingForm(rowDay: item.row.day, zone: zone, elapsed: item.row.elapsed, previous: item.value?.span, justCompleted: false) { span in
+                HealthTimingForm(rowDay: item.row.start, zone: zone, elapsed: item.row.elapsed, previous: item.value?.span, justCompleted: false) { span in
                     overrides[item.row.id] = span
                     Task { await refresh() }
                 }
             }
-            .confirmationDialog("Export \(selected.count) selected sessions to Apple Health?", isPresented: $confirm) {
+            .alert("Export \(selected.count) selected sessions to Apple Health?", isPresented: $confirm) {
                 Button("Export to Apple Health") { Task { await send() } }
                 Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Confirm \(zoneID) for new date-only samples at 12 noon. Each row with reviewed timing uses the interval and zone shown in its preview.")
             }
         }
     }
 
+    private static let zones = Set(TimeZone.knownTimeZoneIdentifiers + [TimeZone.current.identifier]).sorted()
     private var zone: TimeZone { TimeZone(identifier: zoneID) ?? .current }
     private func meters(_ rows: [ExportPreview]) -> String {
         "\(rows.reduce(Decimal.zero) { $0 + Decimal($1.row.meters) }.formatted()) m"
@@ -118,13 +128,15 @@ struct HealthExportView: View {
     private func send() async {
         guard !working, let preview else { return }
         working = true
+        sending = true
+        defer { sending = false }
         var success = 0
         var failures: [String] = []
         for row in preview where selected.contains(row.row.id) {
             do { try await exports.export(row, in: context.container); success += 1 }
             catch { failures.append("\(row.row.id.uuidString.prefix(8)): \(error.localizedDescription)") }
         }
-        notice = (["Verified \(success) exports."] + failures).joined(separator: "\n")
+        notice = (["Verified \(success) export\(success == 1 ? "" : "s")."] + failures).joined(separator: "\n")
         await refresh()
     }
 }
@@ -159,9 +171,11 @@ struct HealthTimingForm: View {
                     Text("Distance alone").tag(HealthSpan.Kind.actualDistance)
                     Text("Indoor rowing workout").tag(HealthSpan.Kind.workout)
                 }
+                .accessibilityIdentifier("health-export-mode")
                 if mode == .workout {
                     DatePicker("Finished at", selection: $end)
                     TextField("Whole-session elapsed (m:ss.s)", text: $elapsedText)
+                        .accessibilityIdentifier("health-elapsed")
                     Text("Confirm actual finish and elapsed time for the entire session, including rest. Group times and splits are separate.").font(.footnote)
                 } else {
                     Toggle("Use an actual interval", isOn: $interval)

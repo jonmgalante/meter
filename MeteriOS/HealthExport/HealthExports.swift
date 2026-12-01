@@ -13,8 +13,9 @@ struct ExportPreview: Identifiable {
     let detail: String
     let value: HealthPayload?
     let remote: OwnHealth?
+    var needsReceipt = false
     var id: PersistentIdentifier { row.key }
-    var canExport: Bool { value != nil && [.add, .update, .removed, .pending].contains(status) }
+    var canExport: Bool { value != nil && (needsReceipt || [.add, .update, .removed, .pending].contains(status)) }
 }
 
 @MainActor @Observable final class HealthExports {
@@ -65,11 +66,15 @@ struct ExportPreview: Identifiable {
             .init(row: row, status: status, detail: detail, value: value, remote: state)
         }
         do {
-            guard health.available, health.distanceGrant != .denied else { return item(.blocked, "Allow Meter to write Rowing Distance on this iPhone.") }
+            guard health.available else { return item(.blocked, "Apple Health export requires an iPhone with Health available.") }
+            guard health.distanceGrant != .denied else { return item(.blocked, "Allow Meter to write Rowing Distance on this iPhone.") }
             if entry.pending?.action == .remove { return item(.blocked, "An explicit removal is pending. Review the deletion first.") }
             let remote = health.distanceGrant == .allowed ? try await health.own(row.id, includeWorkout: health.workoutGrant == .allowed) : nil
             let previous = entry.pending?.payload ?? entry.receipt ?? remote?.distance?.payload
             let span: HealthSpan
+            if override == nil, row.start != row.day, previous == nil || previous?.span.kind == .noon {
+                return item(.blocked, "This row includes a stored time. Confirm the actual time or interval.")
+            }
             if let override { span = override }
             else if let old = previous {
                 let originalZone = TimeZone(identifier: old.span.zone) ?? zone
@@ -82,14 +87,21 @@ struct ExportPreview: Identifiable {
             try health.validate(value, now: now)
             if span.kind == .workout && health.workoutGrant == .denied { return item(.blocked, "Workouts sharing is off. You can choose distance alone for a new export.") }
             if previous?.span.kind == .workout && span.kind != .workout { return item(.blocked, "This export includes a workout. Confirm its whole-session time to update it.") }
-            if let remote, remote.matches(value) { return item(.same, "Verified in Health.", value, remote) }
             if entry.pending != nil { return item(.pending, "Verify or retry the saved intent.", value, remote) }
+            if let remote, remote.matches(value) {
+                let needsReceipt = entry.receipt != value || entry.receiptRevision != remote.distance?.revision
+                    || entry.logDay != row.day || entry.removed
+                let detail = needsReceipt ? "Already in Health. Confirm to keep its receipt on this device." : "Verified in Health."
+                return ExportPreview(row: row, status: .same, detail: detail, value: value, remote: remote, needsReceipt: needsReceipt)
+            }
             if let remote, entry.receipt != nil, remote.distance == nil || (entry.receipt?.span.kind == .workout && remote.workout == nil && health.workoutGrant == .allowed) {
                 return item(.removed, "Restore only if you want Meter to replace the missing Health entry.", value, remote)
             }
             if entry.removed { return item(.removed, "Explicit export will restore this row in Health.", value, remote) }
             if remote?.distance != nil || remote?.workout != nil || entry.receipt != nil {
-                return item(.update, "Replace Meter’s previous export.", value, remote)
+                let previousMeters = remote?.distance?.payload.meters ?? entry.receipt?.meters
+                let detail = previousMeters.map { "Previously \($0) m. Updated session total \(value.meters) m." } ?? "Replace Meter’s previous export."
+                return item(.update, detail, value, remote)
             }
             return item(.add, health.distanceGrant == .ask ? "Sharing permission required at export." : "Ready to add.", value, remote)
         } catch { return item(.blocked, error.localizedDescription) }
@@ -125,6 +137,15 @@ struct ExportPreview: Identifiable {
             throw ExportFailure("An earlier export was found. Review its values before updating.")
         }
         var entry = try journal.read().entries[row.id] ?? ExportEntry()
+        if preview.needsReceipt, remote.matches(value), let distance = remote.distance {
+            entry.revision = max(entry.revision, remote.highest)
+            entry.receiptRevision = distance.revision
+            entry.receipt = value
+            entry.logDay = row.day
+            entry.removed = false
+            try journal.set(entry, for: row.id)
+            return
+        }
         if let pending = entry.pending, pending.payload == value, pending.action == .save, remote.highest <= pending.revision {
             // Explicit Retry can resume an automatic operation while the setting is off.
             try await perform(row: row, intent: pending, remote: remote, in: container, explicitly: true)
@@ -154,11 +175,17 @@ struct ExportPreview: Identifiable {
             throw ExportFailure("Required Health sharing is off. The local row is saved.")
         }
         if !remote.matches(value, revision: intent.revision) {
+            if !explicitly, current.attemptedRevision == intent.revision {
+                throw ExportFailure("A previous Health write has an uncertain result. Review and retry it explicitly.")
+            }
             guard remote.highest <= intent.revision,
                   remote.workout?.revision != intent.revision,
                   remote.distance?.revision != intent.revision || remote.distance?.payload == value else {
                 throw ExportFailure("Health has a different result for this revision. Verification is pending.")
             }
+            var sending = current
+            sending.attemptedRevision = intent.revision
+            try journal.set(sending, for: row.id)
             try await health.write(row.id, intent: intent)
         }
         let check = try await health.own(row.id, includeWorkout: health.workoutGrant == .allowed)
@@ -170,6 +197,7 @@ struct ExportPreview: Identifiable {
         done.receiptRevision = intent.revision
         done.removed = false
         done.pending = nil
+        done.attemptedRevision = nil
         try journal.set(done, for: row.id)
     }
 }

@@ -7,6 +7,9 @@ struct WorkoutsView: View {
 
     @State private var showingAddSheet = false
     @State private var showingHealth = false
+    @State private var deleteRow: ExportRow?
+    @State private var undoStack: [ExportDeletion] = []
+    @State private var operationError: String?
 
     private var grouped: [(Date, [ErgWorkout])] {
         let dict = Dictionary(grouping: workouts) { $0.dayKey }
@@ -26,10 +29,8 @@ struct WorkoutsView: View {
                             } label: {
                                 WorkoutListRow(workout: w)
                             }
-                        }
-                        .onDelete { idxSet in
-                            for idx in idxSet {
-                                context.delete(items[idx])
+                            .swipeActions(edge: .trailing) {
+                                Button("Delete", systemImage: "trash", role: .destructive) { deleteRow = ExportRow(w) }
                             }
                         }
                     }
@@ -55,6 +56,35 @@ struct WorkoutsView: View {
                 AddDataSheet()
             }
             .sheet(isPresented: $showingHealth) { HealthExportView() }
+            .safeAreaInset(edge: .bottom) {
+                if let token = undoStack.last {
+                    HStack {
+                        Text("Deleted \(token.row.meters) m")
+                        Spacer()
+                        Button("Undo") {
+                            do {
+                                try HealthExports.shared.undo(token, in: context.container)
+                                undoStack.removeAll { $0.id == token.id }
+                            } catch { operationError = error.localizedDescription }
+                        }
+                    }.padding().background(.regularMaterial)
+                }
+            }
+            .confirmationDialog("Delete this workout?", isPresented: Binding(get: { deleteRow != nil }, set: { if !$0 { deleteRow = nil } }), presenting: deleteRow) { row in
+                Button("Delete from Meter only", role: .destructive) { remove(row, both: false) }
+                Button("Delete from Meter and Apple Health", role: .destructive) { remove(row, both: true) }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("Workout update", isPresented: Binding(get: { operationError != nil }, set: { if !$0 { operationError = nil } })) {
+                Button("OK") {}
+            } message: { Text(operationError ?? "") }
+        }
+    }
+
+    private func remove(_ row: ExportRow, both: Bool) {
+        Task {
+            do { undoStack.append(try await HealthExports.shared.delete(row, both: both, in: context.container)) }
+            catch { operationError = error.localizedDescription }
         }
     }
 }
