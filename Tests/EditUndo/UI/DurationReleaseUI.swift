@@ -19,6 +19,8 @@ final class DurationReleaseUI: XCTestCase {
         search.typeText("Historical 2k")
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Historical 2k'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Recorded pace 112.6 seconds per 500 meters"))
+        XCTAssertTrue(row.label.contains("Estimated finish, 7 minutes, 30.4 seconds"))
         row.tap()
         XCTAssertTrue(app.staticTexts["Estimated group work ≈ 7:30.4"].waitForExistence(timeout: 6))
         app.navigationBars.buttons["Edit Workout"].tap()
@@ -53,6 +55,11 @@ final class DurationReleaseUI: XCTestCase {
         measured.typeText("7:30.7")
         app.navigationBars.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Meters"].waitForExistence(timeout: 6))
+        app.tabBars.buttons["Workouts"].tap()
+        let row = app.buttons.matching(identifier: "history-workout")
+            .matching(NSPredicate(format: "label CONTAINS %@", "Measured finish, 7 minutes, 30.7 seconds")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertFalse(row.label.contains("Estimated finish"))
     }
 
     func testRetainedStoreFailureScreen() throws {

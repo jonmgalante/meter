@@ -149,37 +149,88 @@ struct WorkoutsView: View {
     }
 }
 
-private struct WorkoutListRow: View {
+struct WorkoutListRow: View {
     let workout: ErgWorkout
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let pieces = WorkoutHistory.orderedPieces(workout)
         let title = workout.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 6) {
             if !title.isEmpty {
                 Text(title).font(.headline)
             } else if pieces.isEmpty {
                 Text("\(workout.totalMeters.formatted()) m session").font(.headline)
             }
             ForEach(pieces, id: \.persistentModelID) { piece in
-                Text(HistoryTarget(piece).label)
-                    .font(title.isEmpty && piece.persistentModelID == pieces.first?.persistentModelID ? .headline : .subheadline)
-                let rest = piece.restSeconds.map { "\(TimeFormat.formatRest($0)) rest" }
-                let split = piece.avgSplitSecPer500.map { "Avg \(TimeFormat.formatSplit($0)) /500 m" }
-                if rest != nil || split != nil {
-                    Text([rest, split].compactMap { $0 }.joined(separator: " · "))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                let target = HistoryTarget(piece)
+                let standalone = pieces.count == 1 && target.reps == 1 && (target.meters ?? 0) > 0
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(target.label)
+                        .font(title.isEmpty && piece.persistentModelID == pieces.first?.persistentModelID ? .headline : .subheadline)
+                    if target.rest != nil || target.reps > 1 {
+                        Text(target.restLabel).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if let pace = piece.avgSplitSecPer500, pace.isFinite, pace >= 0 {
+                        let clock = TimeFormat.formatSplit(pace)
+                        // Older logs can carry more than the usual tenth of a second.
+                        let value = TimeFormat.parseSplitSeconds(clock) == pace ? clock : "\(pace) s"
+                        Text("Recorded pace \(value) /500 m")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Recorded pace \(String(pace)) seconds per 500 meters")
+                    }
+                    if let measured = piece.measuredGroupWorkMs {
+                        if measured >= 0 {
+                            timeResult(standalone ? "Measured finish" : "Measured group work time", measured)
+                        }
+                    } else if standalone, let estimate = Self.estimatedFinish(pace: piece.avgSplitSecPer500, meters: piece.metersPerRep) {
+                        timeResult("Estimated finish", estimate, approximate: true)
+                    }
+                    if target.duration != nil {
+                        if let meters = piece.totalMeters {
+                            Text("Recorded achieved distance \(meters.formatted()) m")
+                                .accessibilityLabel("Recorded achieved distance \(meters.formatted()) meters")
+                        } else {
+                            Text("Achieved distance unknown").foregroundStyle(.secondary)
+                        }
+                    }
                 }
+                .font(.subheadline)
             }
             if !pieces.isEmpty {
                 let work = WorkoutHistory.workMeters(pieces).map { "\($0.formatted()) m" } ?? "unavailable"
-                Text("Work \(work) · Session \(workout.totalMeters.formatted()) m").font(.subheadline)
+                let separator = typeSize.isAccessibilitySize ? "\n" : " · "
+                Text("Work \(work)\(separator)Session \(workout.totalMeters.formatted()) m").font(.subheadline)
             } else if !title.isEmpty {
                 Text("Session \(workout.totalMeters.formatted()) m").font(.subheadline)
             }
         }
         .monospacedDigit()
+        .lineLimit(nil)
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 3)
+    }
+
+    private func timeResult(_ label: String, _ milliseconds: Int64, approximate: Bool = false) -> some View {
+        let clock = WorkoutClock.string(milliseconds)
+        let spoken = Duration.milliseconds(milliseconds).formatted(.units(
+            allowed: [.minutes, .seconds], width: .wide, fractionalPart: .init(lengthLimits: 0...3)
+        ))
+        return Text("\(label) \(approximate ? "≈" : "")\(clock)")
+            .accessibilityLabel("\(label), \(spoken)")
+    }
+
+    static func estimatedFinish(pace: Double?, meters: Int) -> Int64? {
+        guard let pace, pace.isFinite, pace > 0, meters > 0,
+              let split = Decimal(string: String(pace), locale: Locale(identifier: "en_US_POSIX")) else { return nil }
+        // Round the derived finish once, at the recorded split's precision (tenths through milliseconds).
+        let digits = min(3, max(1, -split.exponent))
+        var seconds = split * Decimal(meters) / 500
+        var rounded = Decimal.zero
+        NSDecimalRound(&rounded, &seconds, digits, .plain)
+        let milliseconds = rounded * 1000
+        guard milliseconds >= 0, milliseconds <= Decimal(Int64.max) else { return nil }
+        return NSDecimalNumber(decimal: milliseconds).int64Value
     }
 }

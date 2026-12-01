@@ -38,7 +38,7 @@ import XCTest
         search.typeText("4x1k 2:30\n")
         let selected = row(source)
         XCTAssertTrue(selected.waitForExistence(timeout: 7))
-        XCTAssertTrue(selected.label.contains("1:57.5 /500 m"))
+        XCTAssertTrue(selected.label.contains("Recorded pace 117.5 seconds per 500 meters"))
         XCTAssertFalse(row("Long-rest intervals").exists)
         capture("02 Filtered workouts")
         selected.tap()

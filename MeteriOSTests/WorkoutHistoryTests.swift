@@ -11,6 +11,18 @@ final class WorkoutHistoryTests: XCTestCase {
         return try WorkoutDeletions().delete(WorkoutRowID(row), visible: listed.filter(criteria.predicate()), in: context)
     }
 
+    func testRowFinishRoundsOnceAtRecordedPrecision() {
+        XCTAssertEqual(WorkoutListRow.estimatedFinish(pace: 112.6, meters: 2000), 450_400)
+        // 64.35 seconds lands exactly halfway between displayed tenths.
+        XCTAssertEqual(WorkoutListRow.estimatedFinish(pace: 128.7, meters: 250), 64_400)
+        XCTAssertEqual(WorkoutListRow.estimatedFinish(pace: 128.75, meters: 250), 64_380)
+        XCTAssertEqual(WorkoutListRow.estimatedFinish(pace: 128.753, meters: 250), 64_377)
+        XCTAssertNil(WorkoutListRow.estimatedFinish(pace: nil, meters: 2000))
+        XCTAssertNil(WorkoutListRow.estimatedFinish(pace: .infinity, meters: 2000))
+        XCTAssertNil(WorkoutListRow.estimatedFinish(pace: 120, meters: 0))
+        XCTAssertNil(WorkoutListRow.estimatedFinish(pace: 120, meters: .max))
+    }
+
     func testCollidingUUIDCanOpenButCannotCreateAnAmbiguousUndo() throws {
         try withStore(disposableStore()) { main in
             let a = workout("A", [group(0, 4, 1000, 60)])
