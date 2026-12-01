@@ -66,6 +66,7 @@ final class WorkoutComparisonTests: XCTestCase {
         let noPlan = try comparison(totals)
         XCTAssertEqual(noPlan.earlierCount, 1)
         XCTAssertTrue(noPlan.best.isEmpty && noPlan.bestEstimate.isEmpty && noPlan.last.isEmpty)
+        XCTAssertNil(noPlan.benchmark)
     }
 
     func testRestOrderAndGroupAverages() throws {
@@ -106,7 +107,9 @@ final class WorkoutComparisonTests: XCTestCase {
         XCTAssertEqual(report.days.flatMap(\.entries).filter { !$0.earlier }.map(\.session.title), ["Same day"])
         XCTAssertTrue(report.days.flatMap(\.entries).contains { $0.session.title == "Missing" && $0.score == nil })
         let timedAnchor = try row("With time", 3, [piece()], hour: 12)
-        XCTAssertEqual(try comparison(timedAnchor).last.map(\.session.title), ["Same day"])
+        let timedReport = try comparison(timedAnchor)
+        XCTAssertEqual(timedReport.last.map(\.session.title), ["Same day"])
+        XCTAssertEqual(timedReport.benchmark?.leader.session.title, "Same day")
     }
 
     func testCompleteWorkAndSourcePrecision() {
@@ -132,6 +135,69 @@ final class WorkoutComparisonTests: XCTestCase {
             XCTAssertNil(ComparisonScore.result(for: [group(.distance(2000), 1, nil, split, nil)]))
         }
         XCTAssertNil(ComparisonScore.result(for: [group(.distance(.max), 10, 450000, nil, nil)]))
+    }
+
+    func testPriorBenchmarkUsesStrictDatesRestAndRoundedEstimates() throws {
+        func set(_ split: Double, rest: Int = 150) -> ErgPiece { piece(4, 1000, rest, split) }
+        let prior = try row("July", 1, [set(118.5)])
+        try row("Longer rest", 0, [set(97, rest: 180)])
+        let faster = try row("August", 2, [set(116.5)])
+        let slower = try row("November", 4, [set(117.5)])
+        XCTAssertEqual(try comparison(slower).benchmark?.difference, "8 seconds slower")
+        try row("Unordered peer", 2, [set(100)], hour: 7)
+        var report = try comparison(faster)
+        XCTAssertEqual(report.benchmark?.leader.id, prior.persistentModelID)
+        XCTAssertEqual(report.benchmark?.difference, "16 seconds faster")
+        XCTAssertEqual(report.benchmark?.onlyPriorOfSource, true)
+        XCTAssertTrue(report.hasUnorderedPeers)
+
+        let differentPlan = try row("No match", 5, [piece(1, 1900)])
+        XCTAssertNil(try comparison(differentPlan).benchmark)
+        // The previously unordered peer is strictly earlier for November.
+        XCTAssertEqual(try comparison(slower).benchmark?.score.text, "≈ 13:20")
+        let tie = try row("Tie", 3, [set(116.54, rest: 45)])
+        XCTAssertNil(try comparison(tie).benchmark)
+        try row("Prior at split precision", 1, [set(116.50, rest: 45)])
+        try row("Another prior", 0, [set(116.51, rest: 45)])
+        report = try comparison(tie)
+        XCTAssertEqual(report.benchmark?.tieCount, 2)
+        XCTAssertEqual(report.benchmark?.difference, "Tied · 0 seconds")
+    }
+
+    func testBenchmarkKeepsMeasuredAndEstimatedSourcesSeparate() throws {
+        let estimate = try row("Split only", 0, [piece()])
+        func measured(_ ms: Int64) -> ErgPiece {
+            let group = piece()
+            group.measuredGroupWorkMs = ms
+            return group
+        }
+        let first = try row("First measured", 1, [measured(450125)])
+        var report = try comparison(first)
+        XCTAssertEqual(report.benchmark?.leader.id, estimate.persistentModelID)
+        XCTAssertNil(report.benchmark?.difference)
+        report = try comparison(row("Second measured", 2, [measured(449875)]))
+        XCTAssertEqual(report.benchmark?.leader.id, first.persistentModelID)
+        XCTAssertEqual(report.benchmark?.difference, "0.25 seconds faster")
+        XCTAssertEqual(try comparison(row("New estimate", 3, [piece()])).benchmark?.leader.id, estimate.persistentModelID)
+        report = try comparison(row("No score", 4, [piece(1, 2000, nil, nil)]))
+        XCTAssertNotNil(report.benchmark)
+        XCTAssertNil(report.benchmark?.difference)
+    }
+
+    func testDifferencesUseRecordedMetersOrPacePer500() throws {
+        func timed(_ meters: Int) -> ErgPiece {
+            let group = piece(2, 0, 60, nil)
+            group.targetDurationMsPerRep = 300000
+            group.achievedGroupMeters = meters
+            return group
+        }
+        try row("Earlier", 1, [timed(2500)])
+        XCTAssertEqual(try comparison(row("Farther", 2, [timed(2620)])).benchmark?.difference, "120 meters farther")
+        XCTAssertEqual(try comparison(row("Shorter", 3, [timed(2400)])).benchmark?.difference, "220 meters shorter")
+        let pace = ComparisonScore(metric: .workPace, value: 120125, estimated: false)
+        XCTAssertEqual(pace.difference(from: .init(metric: .workPace, value: 120250, estimated: false)),
+                       "0.125 seconds faster per 500 meters")
+        XCTAssertNil(pace.difference(from: .init(metric: .workTime, value: 120250, estimated: false)))
     }
 
     func testEditingDeletingAndReinsertingPriorBestRefreshesTheReport() throws {

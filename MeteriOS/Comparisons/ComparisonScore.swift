@@ -35,6 +35,39 @@ struct ComparisonScore: Equatable {
 
     var chartValue: Double { metric == .achievedMeters ? Double(value) : Double(value) / 1000 }
 
+    var sourceDescription: String {
+        switch metric {
+        case .workTime: estimated ? "Work time estimated from splits" : "Measured work time"
+        case .workPace: estimated ? "Work pace estimated from splits" : "Measured work pace"
+        case .achievedMeters: "Recorded distance"
+        }
+    }
+
+    private func quantity(_ amount: Int64) -> String {
+        if metric == .achievedMeters {
+            return amount.formatted() + (amount == 1 ? " meter" : " meters")
+        }
+        return Duration.milliseconds(amount).formatted(
+            .units(allowed: [.minutes, .seconds], width: .wide, fractionalPart: .init(lengthLimits: 0...3))
+        )
+    }
+
+    private var paceUnit: String { metric == .workPace ? " per 500 meters" : "" }
+
+    var spokenValue: String { quantity(value) + paceUnit }
+
+    func difference(from prior: Self) -> String? {
+        guard metric == prior.metric, estimated == prior.estimated, value >= 0, prior.value >= 0 else { return nil }
+        let amount = quantity(max(value, prior.value) - min(value, prior.value))
+        if value == prior.value { return "Tied · " + amount + paceUnit }
+        let direction: String
+        switch metric {
+        case .workTime, .workPace: direction = value < prior.value ? "faster" : "slower"
+        case .achievedMeters: direction = value > prior.value ? "farther" : "shorter"
+        }
+        return amount + " " + direction + paceUnit
+    }
+
     static func clock(_ ms: Int64) -> String {
         guard ms >= 0 else { return String(ms) }
         let whole = "\(ms / 60_000):" + String(format: "%02d", Int(ms / 1000 % 60))

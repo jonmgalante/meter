@@ -16,6 +16,14 @@ struct WorkoutComparison {
         var id: Date { date }
     }
 
+    struct Benchmark {
+        let leader: Entry
+        let score: ComparisonScore
+        let tieCount: Int
+        let onlyPriorOfSource: Bool
+        let difference: String?
+    }
+
     let selected: ComparisonSession
     let selectedScore: ComparisonScore?
     let days: [Day]
@@ -24,6 +32,8 @@ struct WorkoutComparison {
     let bestEstimate: [Entry]
     let chart: [Entry]
     let earlierCount: Int
+    let hasUnorderedPeers: Bool
+    let benchmark: Benchmark?
 
     init?(selectedID: PersistentIdentifier, history: [ComparisonSession]) {
         let anchors = history.filter { $0.id == selectedID }
@@ -39,6 +49,7 @@ struct WorkoutComparison {
             return Entry(session: session, day: day, score: ComparisonScore.result(for: session.pieces), earlier: earlier)
         }
         let groups = Dictionary(grouping: entries, by: \.day)
+        hasUnorderedPeers = entries.contains { !$0.earlier }
         days = groups.keys.sorted(by: >).map { date in
             let rows = groups[date, default: []]
             let timesKnown = rows.allSatisfy { $0.session.time != nil }
@@ -70,6 +81,17 @@ struct WorkoutComparison {
         }
         best = leaders(estimated: false)
         bestEstimate = leaders(estimated: true)
+        // Prefer the selected source. A leader from the other source is still
+        // useful context when it is the only one available.
+        let useEstimates = best.isEmpty || (selectedScore?.estimated == true && !bestEstimate.isEmpty)
+        let ranked = useEstimates ? bestEstimate : best
+        if let leader = ranked.first, let score = leader.score {
+            benchmark = Benchmark(leader: leader, score: score, tieCount: ranked.count,
+                                  onlyPriorOfSource: comparable.filter { $0.score?.estimated == score.estimated }.count == 1,
+                                  difference: selectedScore?.difference(from: score))
+        } else {
+            benchmark = nil
+        }
         chart = Set(comparable.map(\.day)).count >= 2 ? comparable : []
     }
 }
