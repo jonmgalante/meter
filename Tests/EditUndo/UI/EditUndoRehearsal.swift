@@ -89,6 +89,7 @@ final class EditUndoRehearsal: XCTestCase {
         XCTAssertTrue(action.isHittable)
         XCTAssertTrue(rowFrame.contains(CGPoint(x: action.frame.midX, y: action.frame.midY)), "Delete belongs to a different row")
         action.tap()
+        app.buttons["Delete from Meter only"].tap()
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 6), app.debugDescription)
         XCTAssertFalse(source.exists)
     }

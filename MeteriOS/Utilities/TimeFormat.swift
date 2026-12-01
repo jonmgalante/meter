@@ -40,7 +40,7 @@ enum TimeFormat {
 
     static func formatRest(_ seconds: Int?) -> String {
         guard let seconds else { return "" }
-        guard seconds >= 0 else { return String(seconds) }
+        guard seconds >= 0 else { return "\(seconds) s" }
         return "\(seconds / 60):" + String(format: "%02d", seconds % 60)
     }
 }

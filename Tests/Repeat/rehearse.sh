@@ -48,17 +48,19 @@ reopen
 sleep 3
 xcrun simctl terminate "$device" "$bundle"
 audit unchanged prior
+python3 Tests/EditUndo/audit.py record "$(store_path)" "$out/before-upgrade.json"
 run_test Unit MeteriOS "$unit"
-audit unchanged prior
+python3 Tests/EditUndo/audit.py migrated "$(store_path)" "$out/before-upgrade.json"
+audit record upgraded
 scheme=MeteriOSRepeatRehearsal
 run_test Cancel "$scheme" "$ui/testCancelSwipeAndBackground"
 reopen
-audit unchanged prior
+audit unchanged upgraded
 audit record after-cancel
 TEST_RUNNER_METER_REPEAT_PHASE=timing run_test Timing "$scheme" "$ui/testRepeatVersusManualFromFullTab"
-audit timed prior
+audit timed upgraded
 TEST_RUNNER_METER_REPEAT_PHASE=examples run_test Examples "$scheme" "$ui/testOtherRepeatsAndManualSummaryAdd"
-audit saved prior
+audit saved upgraded
 audit record saved
 TEST_RUNNER_METER_REPEAT_PHASE=verify run_test Relaunch "$scheme" "$ui/testWorkoutsAndSummaryAfterRelaunch"
 audit unchanged saved

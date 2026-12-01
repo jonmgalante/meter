@@ -158,7 +158,6 @@ final class WorkoutComparisonTests: XCTestCase {
         XCTAssertEqual(try comparison(anchor).bestEstimate.first?.session.id, restored.persistentModelID)
     }
 
-    #if COMPARISON_TIMING_TESTS
     func testStoredDurationResultsMeasuredBestUndoAndRestore() throws {
         func timed(_ total: Int?, _ reps: [Int]? = nil) throws -> ErgPiece {
             let p = piece(4, 0, 150, nil)
@@ -200,5 +199,4 @@ final class WorkoutComparisonTests: XCTestCase {
         XCTAssertEqual(report.best.first?.score?.text, "7:30.7")
         XCTAssertEqual(report.bestEstimate.first?.score?.text, "≈ 7:20")
     }
-    #endif
 }

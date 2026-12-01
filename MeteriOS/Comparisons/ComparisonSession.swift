@@ -1,20 +1,6 @@
 import Foundation
 import SwiftData
 
-// The shipped model only records a split. When compiled with the timing model,
-// its stored properties satisfy these requirements directly.
-private protocol ComparisonTiming {
-    var targetDurationMsPerRep: Int64? { get }
-    var measuredGroupWorkMs: Int64? { get }
-}
-
-private extension ComparisonTiming {
-    var targetDurationMsPerRep: Int64? { nil }
-    var measuredGroupWorkMs: Int64? { nil }
-}
-
-extension ErgPiece: ComparisonTiming {}
-
 struct ComparisonSession: Identifiable {
     enum Target: Hashable {
         case distance(Int), duration(Int64)

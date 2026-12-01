@@ -131,9 +131,7 @@ def exercise(root, device, project, tag, timed):
     cold_open(device, timed)
     unchanged(before, capture(root, device, tag + "-reopened"))
     unit = tag + "-unit"
-    args = ["-resultBundlePath", root / (unit + ".xcresult")]
-    if timed:
-        args.append("OTHER_SWIFT_FLAGS=$(inherited) -D COMPARISON_TIMING_TESTS")
+    args = ["-resultBundlePath", root / (unit + ".xcresult"), "-only-testing:MeteriOSTests/WorkoutComparisonTests"]
     build(root, device, project, "MeteriOS", unit, "test", config="Debug", extra=args)
     summary(root, unit, 6 if timed else 5)
     unchanged(before, capture(root, device, tag + "-after-unit"))
@@ -159,30 +157,6 @@ def check_explicit_edit(before, after):
             updated += 1
         assert expected == new
     assert updated == 1
-
-
-def integrate(root, old):
-    # Exercise exactly the PR's comparison sources with the separate timing checkout.
-    # Keep its filter state, Edit, Undo, restore, Summary and native model definitions.
-    candidate = root / "with-timing"
-    candidate.mkdir()
-    shutil.copytree(old / "MeteriOS", candidate / "MeteriOS")
-    for folder in ["Meter.xcodeproj", "MeteriOSTests", "Tests/Comparisons/UI", "MeteriOS/Comparisons"]:
-        shutil.copytree(PROJECT / folder, candidate / folder)
-    views = candidate / "MeteriOS/Views"
-    base = subprocess.check_output(["git", "show", BASE + ":MeteriOS/Views/RootView.swift"], cwd=PROJECT, text=True)
-    block = base[base.index("        TabView {"):base.index("\n    }\n}")]
-    source = (views / "RootView.swift").read_text()
-    # The scene-scoped Undo bar wraps the same two tabs in a VStack.
-    indented = "\n".join("    " + ln if ln else "" for ln in block.splitlines())
-    assert source.count(indented) == 1
-    (views / "RootView.swift").write_text(source.replace(indented, "            WorkoutTabs()"))
-    detail = views / "WorkoutDetailView.swift"
-    marker = "                Spacer(minLength: 8)"
-    source = detail.read_text()
-    assert source.count(marker) == 1
-    detail.write_text(source.replace(marker, "                WorkoutComparisonButton(workout: workout)\n" + marker))
-    return candidate
 
 
 def retain_on_failure(root, device):
@@ -218,15 +192,13 @@ def main():
         assert [len(before[k]) for k in ("workouts", "pieces", "transactions", "changes")] == [16, 17, 1, 33]
         cold_open(device)
         unchanged(before, capture(root, device, "old-reopened"))
-        exercise(root, device, PROJECT, "public", False)
-        if args.timing_ref:
-            timing = checkout(root, "prior-timing", args.timing_ref)
-            build(root, device, timing, "MeteriOS", "old-timing", "build")
-            sim("install", device, root / "old-timing" / PRODUCT)
-            cold_open(device, timed=True)
-            timing_upgrade(json.loads((root / "public-before.json").read_text()), capture(root, device, "timing-upgrade"))
-            seed(root, device, timing, timed=True)
-            exercise(root, device, integrate(root, timing), "timing", True)
+        starting = checkout(root, "prior-timing", args.timing_ref) if args.timing_ref else PROJECT
+        build(root, device, starting, "MeteriOS", "timing-upgrade", "build")
+        sim("install", device, root / "timing-upgrade" / PRODUCT)
+        cold_open(device, timed=True)
+        timing_upgrade(before, capture(root, device, "timing-upgrade"))
+        seed(root, device, starting, timed=True)
+        exercise(root, device, PROJECT, "timing", True)
         sim("shutdown", device)
     except BaseException:
         retain_on_failure(root, device)

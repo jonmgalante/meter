@@ -9,8 +9,8 @@ final class ExportTests: XCTestCase {
         let before = try withStore(url) { context in
             try assertReviewedGraph(context)
             let transactions = try history(context)
-            XCTAssertEqual(transactions.count, 1)
-            XCTAssertEqual(transactions.first?.changes.count, 6)
+            XCTAssertEqual(transactions.filter { !$0.changes.isEmpty }.count, 1)
+            XCTAssertEqual(transactions.flatMap(\.changes).count, 6)
             return transactions.map(\.token)
         }
         try withStore(url) { writer in
@@ -31,11 +31,15 @@ final class ExportTests: XCTestCase {
             let csv = try String(contentsOf: csvURL, encoding: .utf8)
             XCTAssertTrue(csv.contains("\"2026-11-25T12:00:00.123Z\""))
             // Full quoted logical records, including CRLF inside the notes field.
-            XCTAssertTrue(csv.contains("\"Café, \"\"火\"\"\",\"4800\",\"line 1,\r\n\"\"line 2\"\" 🚣\",\"-2\",\"0\",\"350\",\"0\",\"0.0\",\"7\",\"4\",\"1000\",\"150\",\"119.12345678901234\"\r\n"))
-            XCTAssertTrue(csv.contains("\"\(fixtureID(2))\",\"\",\"2300\",\"\"" + String(repeating: ",\"\"", count: 10) + "\r\n"))
+            let blank = ",\"\""
+            let early = "\"Café, \"\"火\"\"\",\"4800\",\"line 1,\r\n\"\"line 2\"\" 🚣\"" + String(repeating: blank, count: 2)
+            let firstGroup = ",\"-2\",\"0\",\"350\",\"0\",\"0.0\"" + String(repeating: blank, count: 6)
+            let secondGroup = ",\"7\",\"4\",\"1000\",\"150\",\"119.12345678901234\"" + String(repeating: blank, count: 6)
+            XCTAssertTrue(csv.contains(early + firstGroup + secondGroup + "\r\n"))
+            XCTAssertTrue(csv.contains("\"\(fixtureID(2))\",\"\",\"2300\",\"\"" + String(repeating: blank, count: 24) + "\r\n"))
             XCTAssertTrue(csv.contains("\"Older row\",\"17\",\"snow ❄\""))
             let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: jsonURL)) as? [String: Any])
-            XCTAssertEqual(raw["version"] as? Int, 1)
+            XCTAssertEqual(raw["version"] as? Int, 2)
             let pieces = try XCTUnwrap(raw["pieces"] as? [[String: Any]])
             let orphan = try XCTUnwrap(pieces.first { $0["id"] as? String == fixtureID(13).uuidString })
             XCTAssertTrue(orphan["restSeconds"] is NSNull)
@@ -58,12 +62,13 @@ final class ExportTests: XCTestCase {
             try writer.save()
             let totalOnly = String(decoding: try BackupStore.snapshot(for: writer).csv(), as: UTF8.self)
             XCTAssertTrue(totalOnly.contains("Group 1 recorded average split (s/500 m)"))
-            XCTAssertTrue(totalOnly.hasSuffix("\"825\",\"\"" + String(repeating: ",\"\"", count: 5) + "\r\n"))
+            XCTAssertTrue(totalOnly.hasSuffix("\"825\",\"\"" + String(repeating: ",\"\"", count: 13) + "\r\n"))
             workout.pieces = [ErgPiece(orderIndex: 0, metersPerRep: 400),
                               ErgPiece(orderIndex: 1, metersPerRep: 425, restSeconds: 0, avgSplitSecPer500: 0)]
             try writer.save()
             let mixed = String(decoding: try BackupStore.snapshot(for: writer).csv(), as: UTF8.self)
-            XCTAssertTrue(mixed.hasSuffix("\"0\",\"1\",\"400\",\"\",\"\",\"1\",\"1\",\"425\",\"0\",\"0.0\"\r\n"))
+            let timing = String(repeating: ",\"\"", count: 6)
+            XCTAssertTrue(mixed.hasSuffix("\"0\",\"1\",\"400\",\"\",\"\"" + timing + ",\"1\",\"1\",\"425\",\"0\",\"0.0\"" + timing + "\r\n"))
             XCTAssertEqual(try history(writer).count, 2)
         }
     }

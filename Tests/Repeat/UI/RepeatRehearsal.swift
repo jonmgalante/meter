@@ -237,6 +237,7 @@ final class RepeatRehearsal: XCTestCase {
         let to = newMixed.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.5))
         from.press(forDuration: 0.08, thenDragTo: to)
         app.buttons["Delete"].firstMatch.tap()
+        app.buttons["Delete from Meter only"].tap()
         XCTAssertFalse(newMixed.exists)
         app.tabBars.buttons["Summary"].tap()
         app.segmentedControls.buttons["D"].tap()

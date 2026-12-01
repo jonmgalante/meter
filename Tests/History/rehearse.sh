@@ -44,14 +44,16 @@ run_tests() {
     xcodebuild -project Meter.xcodeproj -scheme "$scheme" "${common[@]}" -parallel-testing-enabled NO \
         -derivedDataPath "$out/build" -resultBundlePath "$out/$name.xcresult" "$@" test > "$out/$name.log"
 }
+python3 Tests/EditUndo/audit.py record "$(store_path)" "$out/before-upgrade.json"
 run_tests Unit MeteriOS -only-testing:MeteriOSTests/WorkoutHistoryTests -only-testing:MeteriOSTests/ExportTests
-python3 Tests/History/audit.py "$(store_path)" "$out/prior.json" unchanged
+python3 Tests/EditUndo/audit.py migrated "$(store_path)" "$out/before-upgrade.json"
+python3 Tests/History/audit.py "$(store_path)" "$out/upgraded.json" record
 ui=MeteriOSHistoryUITests/HistoryRehearsal
 scheme=MeteriOSHistoryRehearsal
 run_tests Browse "$scheme" "-only-testing:$ui/testTimedLookupAndOpenFilteredB" \
     "-only-testing:$ui/testShowSimilarSortClearAndNumericFilters" "-only-testing:$ui/testFilteredShareAndBothAddAndDetailEntrypoints"
 xcrun simctl launch --terminate-running-process "$device" "$bundle"
-python3 Tests/History/audit.py "$(store_path)" "$out/prior.json" unchanged
+python3 Tests/History/audit.py "$(store_path)" "$out/upgraded.json" unchanged
 
 # Only read the Files provider of the simulator created above. It starts empty.
 storage="$HOME/Library/Developer/CoreSimulator/Devices/$device/data/Containers/Shared/AppGroup"
@@ -60,7 +62,7 @@ tables=("$storage"/*/"File Provider Storage"/Meter-Workouts-*.csv)
 python3 Tests/History/audit_export.py "$out/prior.json" "${archives[@]}" "${tables[@]}"
 TEST_RUNNER_METER_HISTORY_PHASE=delete run_tests Delete "$scheme" "-only-testing:$ui/testExplicitlyDeleteSortedB"
 xcrun simctl launch --terminate-running-process "$device" "$bundle"
-python3 Tests/History/audit.py "$(store_path)" "$out/prior.json" deleted-b
+python3 Tests/History/audit.py "$(store_path)" "$out/upgraded.json" deleted-b
 python3 Tests/History/audit.py "$(store_path)" "$out/post-delete.json" record
 TEST_RUNNER_METER_HISTORY_PHASE=add run_tests Add "$scheme" "-only-testing:$ui/testSaveThroughBothAddEntrypoints"
 xcrun simctl launch --terminate-running-process "$device" "$bundle"

@@ -4,6 +4,31 @@ import XCTest
 
 @MainActor
 final class WorkoutHistoryTests: XCTestCase {
+    private func deleteVisible(_ target: HistoryRowTarget, matching criteria: HistoryCriteria,
+                               listed: [ErgWorkout], in context: ModelContext) throws -> Bool {
+        guard let row = HistoryRowActions.resolve(target, matching: criteria, in: listed),
+              HistoryRowActions.resolve(target, matching: criteria, in: try context.fetch(FetchDescriptor<ErgWorkout>())) != nil else { return false }
+        return try WorkoutDeletions().delete(WorkoutRowID(row), visible: listed.filter(criteria.predicate()), in: context)
+    }
+
+    func testCollidingUUIDCanOpenButCannotCreateAnAmbiguousUndo() throws {
+        try withStore(disposableStore()) { main in
+            let a = workout("A", [group(0, 4, 1000, 60)])
+            let b = workout("B", [group(0, 4, 1000, 150)])
+            b.id = a.id
+            b.pieces[0].id = a.pieces[0].id
+            main.insert(a)
+            main.insert(b)
+            try main.save()
+            let before = try history(main).map(\.token)
+            let filter = HistoryCriteria(search: "4x1k 2:30")
+            XCTAssertTrue(HistoryRowActions.resolve(HistoryRowTarget(b), matching: filter, in: [a,b]) === b)
+            XCTAssertThrowsError(try deleteVisible(HistoryRowTarget(b), matching: filter, listed: [a,b], in: main))
+            XCTAssertEqual(try history(main).map(\.token), before)
+            XCTAssertEqual(try main.fetchCount(FetchDescriptor<ErgWorkout>()), 2)
+        }
+    }
+
     private func group(_ i: Int, _ reps: Int, _ meters: Int, _ rest: Int?, _ split: Double? = nil) -> ErgPiece {
         let piece = ErgPiece(orderIndex: i, reps: reps, metersPerRep: meters, restSeconds: rest, avgSplitSecPer500: split)
         piece.reps = reps
@@ -31,7 +56,7 @@ final class WorkoutHistoryTests: XCTestCase {
             let current = try XCTUnwrap(shown.first)
             XCTAssertTrue(HistoryRowActions.resolve(HistoryRowTarget(current), matching: filter, in: all) === current)
             XCTAssertNil(HistoryRowActions.resolve(initiallyFirst, matching: filter, in: all))
-            XCTAssertFalse(try HistoryRowActions.delete(initiallyFirst, matching: filter, listed: all, in: context))
+            XCTAssertFalse(try deleteVisible(initiallyFirst, matching: filter, listed: all, in: context))
             XCTAssertEqual(HistoryCriteria.like(current).sections(in: all).flatMap(\.workouts).map(\.id), [fixtureID(1)])
             filter = HistoryCriteria()
             XCTAssertEqual(filter.sections(in: all).flatMap(\.workouts).count, 3)
@@ -112,7 +137,7 @@ final class WorkoutHistoryTests: XCTestCase {
         XCTAssertTrue(ordinary.predicate()(c))
     }
 
-    func testDuplicateBusinessIDsStaleVisibilityMovedIdentityAndCascade() throws {
+    func testStaleVisibilityMovedIdentityAndCascade() throws {
         let url = try disposableStore()
         var removed: HistoryRowTarget?
         var survivorPiece: UUID?
@@ -121,8 +146,6 @@ final class WorkoutHistoryTests: XCTestCase {
             let b = workout("B", [group(0, 4, 1000, 150), group(1, 1, 500, nil)])
             let c = workout("C", [group(0, 4, 1000, 150)])
             let orphan = group(9, 3, 333, nil)
-            b.id = a.id
-            b.pieces[0].id = a.pieces[0].id
             a.startDate.addTimeInterval(3600)
             c.dayKey.addTimeInterval(-86400)
             for w in [a, b, c] { context.insert(w) }
@@ -138,19 +161,19 @@ final class WorkoutHistoryTests: XCTestCase {
             let before = try history(context).map(\.token)
             XCTAssertNil(HistoryRowActions.resolve(targetA, matching: narrowed, in: all))
             XCTAssertNil(HistoryRowActions.resolve(targetB, matching: narrowed, in: [b, b]))
-            XCTAssertFalse(try HistoryRowActions.delete(targetA, matching: narrowed, listed: all, in: context))
-            XCTAssertFalse(try HistoryRowActions.delete(targetB, matching: narrowed, listed: [b, b], in: context))
-            XCTAssertFalse(try HistoryRowActions.delete(targetB, matching: full, listed: [a, c], in: context))
+            XCTAssertFalse(try deleteVisible(targetA, matching: narrowed, listed: all, in: context))
+            XCTAssertFalse(try deleteVisible(targetB, matching: narrowed, listed: [b, b], in: context))
+            XCTAssertFalse(try deleteVisible(targetB, matching: full, listed: [a, c], in: context))
             XCTAssertFalse(context.hasChanges)
             XCTAssertEqual(try history(context).map(\.token), before)
             var oldest = narrowed
             oldest.oldestFirst = true
             XCTAssertTrue(oldest.sections(in: all).first?.workouts.first === c)
             XCTAssertTrue(HistoryRowActions.resolve(targetB, matching: oldest, in: all.reversed()) === b)
-            XCTAssertTrue(try HistoryRowActions.delete(targetB, matching: oldest, listed: all, in: context))
+            XCTAssertTrue(try deleteVisible(targetB, matching: oldest, listed: all, in: context))
             try context.save()
-            XCTAssertNil(HistoryRowActions.resolve(targetB, matching: narrowed, in: [b]))
-            XCTAssertFalse(try HistoryRowActions.delete(targetB, matching: full, listed: all, in: context))
+            XCTAssertNil(HistoryRowActions.resolve(targetB, matching: narrowed, in: try context.fetch(FetchDescriptor<ErgWorkout>())))
+            XCTAssertFalse(try deleteVisible(targetB, matching: full, listed: all, in: context))
             removed = targetB
             survivorPiece = a.pieces.first?.id
         }
@@ -203,8 +226,8 @@ final class WorkoutHistoryTests: XCTestCase {
                 XCTFail("The fixture needs two visible references to the same physical piece.")
                 return
             }
-            XCTAssertFalse(try HistoryRowActions.delete(HistoryRowTarget(a), matching: HistoryCriteria(search: "A"),
-                                                        listed: [a], in: context))
+            XCTAssertThrowsError(try deleteVisible(HistoryRowTarget(a), matching: HistoryCriteria(search: "A"),
+                                                   listed: [a], in: context))
             XCTAssertFalse(a.isDeleted)
             XCTAssertFalse(b.isDeleted)
             XCTAssertFalse(shared.isDeleted)

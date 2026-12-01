@@ -34,13 +34,15 @@ def execute(path, sql):
         db.execute(sql)
 
 
-with tempfile.TemporaryDirectory(prefix="meter-interruption-") as directory:
-    temp = pathlib.Path(directory).resolve()
+def rehearse():
+    temp = pathlib.Path(tempfile.mkdtemp(prefix="meter-interruption-")).resolve()
+    print("Disposable interruption evidence:", temp, flush=True)
     sdk = run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-path", capture_output=True).stdout.strip()
     target = platform.machine() + "-apple-ios26.1-simulator"
     probe = temp / "RestoreProbe"
     run("xcrun", "--sdk", "iphonesimulator", "swiftc", "-sdk", sdk, "-target", target, "-module-name", "MeteriOS",
-        "-module-cache-path", temp / "modules", root / "MeteriOS/Models/ErgWorkout.swift",
+        "-module-cache-path", temp / "modules", "-default-isolation", "MainActor",
+        *sorted((root / "MeteriOS/Models").glob("*.swift")), root / "MeteriOS/Utilities/WorkoutClock.swift",
         *sorted((root / "MeteriOS/Backup").glob("*.swift")), root / "Tests/Interruption/RestoreProbe.swift",
         "-o", probe)
     source = temp / "prior.store"
@@ -85,3 +87,7 @@ with tempfile.TemporaryDirectory(prefix="meter-interruption-") as directory:
     invoke("repeat", target_store)
     assert history(target_store) == after
     print("PASS: repeating the confirmed import in another process added zero history.")
+
+
+if __name__ == "__main__":
+    rehearse()

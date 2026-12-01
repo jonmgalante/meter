@@ -7,6 +7,8 @@ struct AddWorkoutStructuredView: View {
     @State private var draft: WorkoutDraft
     @State private var writer = NewWorkoutWriter()
     @State private var errorMessage: String?
+    @State private var healthTiming: HealthSpan?
+    @State private var reviewHealthTiming = false
     private let edit: WorkoutEditSession?
 
     init(editing edit: WorkoutEditSession? = nil) {
@@ -67,6 +69,15 @@ struct AddWorkoutStructuredView: View {
                     .lineLimit(3...6)
                     .accessibilityIdentifier("workout-notes")
             }
+            if edit == nil, HealthExports.shared.automatic {
+                Section("Apple Health") {
+                    Text(healthTiming == nil ? "Distance alone at noon · \(TimeZone.current.identifier)" : "Confirmed actual timing")
+                    if Calendar.current.isDateInToday(draft.date) {
+                        Button("Just finished this session") { reviewHealthTiming = true }
+                    }
+                    if healthTiming != nil { Button("Use distance alone") { healthTiming = nil } }
+                }
+            }
             if let prior = draft.previous {
                 Section("Previous results · \(Formatters.shortDate(prior.startDate))") {
                     if !prior.title.isEmpty { Text(prior.title) }
@@ -101,6 +112,12 @@ struct AddWorkoutStructuredView: View {
                 Button("Save") { save() }.disabled(!canSave || writer.isSaving || writer.finished)
             }
         }
+        .onChange(of: draft.date) { healthTiming = nil }
+        .onChange(of: draft.elapsedText) { healthTiming = nil }
+        .sheet(isPresented: $reviewHealthTiming) {
+            HealthTimingForm(rowDay: draft.date, zone: .current, elapsed: WorkoutClock.parse(draft.elapsedText),
+                             previous: healthTiming, justCompleted: true) { healthTiming = $0 }
+        }
         .alert("Couldn’t save workout", isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
         )) { Button("OK") {} } message: { Text(errorMessage ?? "") }
@@ -115,7 +132,7 @@ struct AddWorkoutStructuredView: View {
         do {
             if let edit {
                 if try edit.save(draft, in: context) { dismiss() }
-            } else if try writer.save(draft, in: context.container) {
+            } else if try writer.save(draft, in: context.container, exports: .shared, timing: healthTiming) {
                 dismiss()
             }
         } catch {

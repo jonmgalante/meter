@@ -24,16 +24,17 @@ final class ArchiveValidationTests: XCTestCase {
                 XCTAssertThrowsError(try ImportBackup(data: bytes), line: line)
             }
             XCTAssertThrowsError(try ImportBackup(data: data.prefix(40)))
-            try reject { $0["version"] = 2 }
+            try reject { $0["version"] = 3 }
             try reject { $0["format"] = "another app" }
             try reject { $0["version"] = "1" }
             try reject { $0.removeValue(forKey: "pieces") }
-            for field in ["id", "startDate", "dayKey", "title", "totalMeters", "notes", "pieces"] {
+            for field in ["id", "startDate", "dayKey", "title", "totalMeters", "notes", "pieces", "sessionElapsedMs"] {
                 var records = workouts
                 records[0].removeValue(forKey: field)
                 try reject { $0["workouts"] = records }
             }
-            for field in ["id", "orderIndex", "reps", "metersPerRep", "restSeconds", "avgSplitSecPer500"] {
+            for field in ["id", "orderIndex", "reps", "metersPerRep", "restSeconds", "avgSplitSecPer500",
+                          "targetDurationMsPerRep", "measuredGroupWorkMs", "achievedGroupMeters", "achievedMetersByRepData"] {
                 var records = pieces
                 records[0].removeValue(forKey: field)
                 try reject { $0["pieces"] = records }
@@ -89,7 +90,7 @@ final class ArchiveValidationTests: XCTestCase {
             try check("pieces", id: 12, key: "restSeconds", value: NSNull())
             try check("pieces", id: 12, key: "avgSplitSecPer500", value: NSNull())
             try check("pieces", id: 11, key: "avgSplitSecPer500", value: String(Double(119.12345678901234).nextUp.bitPattern, radix: 16))
-            XCTAssertEqual(try history(writer).count, 1)
+            XCTAssertEqual(try history(writer).flatMap(\.changes).count, 6)
         }
     }
 

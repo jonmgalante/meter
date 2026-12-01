@@ -81,6 +81,7 @@ final class WorkoutEditSession: Identifiable {
 struct WorkoutDeletion: Identifiable {
     let id = UUID()
     let source: StoredWorkout
+    var health: DeletionExport? = nil
     fileprivate var sequence = 0
 
     var label: String {
@@ -106,20 +107,22 @@ final class WorkoutDeletions {
 
     @discardableResult
     func delete(_ target: WorkoutRowID, visible: [ErgWorkout], in main: ModelContext,
-                commit: (ModelContext) throws -> Void = { try $0.save() }) throws -> Bool {
+                health: DeletionExport? = nil, commit: (ModelContext) throws -> Void = { try $0.save() }) throws -> Bool {
         guard !busy, !stack.contains(where: { $0.source.target == target }) else { return false }
         let matches = visible.filter { $0.modelContext != nil && !$0.isDeleted && WorkoutRowID($0) == target }
         guard matches.count == 1, let row = matches.first else { return false }
         if let earlier = pending.first(where: { $0.source.target == target }) {
-            return try retryDelete(earlier.id, in: main, commit: commit)
+            return try performDelete(earlier, retry: true, in: main, commit: commit)
         }
-        return try performDelete(WorkoutDeletion(source: StoredWorkout(row)), retry: false, in: main, commit: commit)
+        return try performDelete(WorkoutDeletion(source: StoredWorkout(row), health: health), retry: false, in: main, commit: commit)
     }
 
     @discardableResult
     func retryDelete(_ id: UUID, in main: ModelContext,
                      commit: (ModelContext) throws -> Void = { try $0.save() }) throws -> Bool {
         guard !busy, let token = pending.first(where: { $0.id == id }) else { return false }
+        try token.health?.exports.acquire(token.source.record.id)
+        defer { token.health?.exports.release(token.source.record.id) }
         return try performDelete(token, retry: true, in: main, commit: commit)
     }
 
@@ -138,15 +141,18 @@ final class WorkoutDeletions {
             guard StoredWorkout(workout) == source else { throw WorkoutChangeError.stale }
             nextSequence += 1
             token.sequence = nextSequence
+            try token.health?.stageDelete()
             store.context.delete(workout)
             do { try store.save(author: token.deleteAuthor, using: commit) }
             catch {
                 pending.removeAll { $0.id == token.id }
                 pending.insert(token, at: 0)
+                if (try? WorkoutChangeStore(main).committed(token.deleteAuthor)) == false { try token.health?.rollbackDelete() }
                 throw error
             }
         }
         publish(token)
+        token.health?.deliver(in: main.container)
         return true
     }
 
@@ -160,6 +166,7 @@ final class WorkoutDeletions {
         let store = try WorkoutChangeStore(main)
         if try store.committed(token.deleteAuthor) {
             publish(token)
+            token.health?.deliver(in: main.container)
         } else {
             pending.removeAll { $0.id == id }
         }
@@ -173,18 +180,29 @@ final class WorkoutDeletions {
         defer { busy = false }
         let store = try WorkoutChangeStore(main)
         let expected = token.source.record
+        try token.health?.exports.acquire(expected.id)
+        defer { token.health?.exports.release(expected.id) }
         if let existing = try store.exclusiveWorkout(expected.id) {
             guard StoredWorkout(existing).record == expected else { throw WorkoutChangeError.conflict }
+            try token.health?.stageUndo(day: expected.dayKey, retry: uncertainUndos.contains(id))
         } else {
             if uncertainUndos.contains(id), try store.committed(token.undoAuthor) {
                 // Another operation deleted the restored graph after our commit.
                 throw WorkoutChangeError.alreadyCommitted
             }
             try store.requireMissingPieces(expected.pieces.map(\.id))
+            let previous = try token.health?.stageUndo(day: expected.dayKey, retry: uncertainUndos.contains(id))
             store.context.insert(expected.makeWorkout())
             do { try store.save(author: token.undoAuthor, using: commit) }
-            catch { uncertainUndos.insert(id); throw error }
+            catch {
+                uncertainUndos.insert(id)
+                if let previous, (try? WorkoutChangeStore(main).committed(token.undoAuthor)) == false {
+                    try token.health?.rollbackUndo(to: previous)
+                }
+                throw error
+            }
         }
+        token.health?.deliver(in: main.container)
         uncertainUndos.remove(id)
         stack.removeAll { $0.id == id }
         return true

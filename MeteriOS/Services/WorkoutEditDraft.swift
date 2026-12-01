@@ -179,7 +179,7 @@ struct WorkoutDraft: Identifiable {
     var totalText: String {
         get {
             if let enteredTotal { return enteredTotal }
-            guard previous != nil, !pieces.isEmpty, let workMeters else { return "" }
+            guard previous?.pieces.isEmpty == false, !pieces.isEmpty, let workMeters else { return "" }
             return String(workMeters)
         }
         set { enteredTotal = newValue }

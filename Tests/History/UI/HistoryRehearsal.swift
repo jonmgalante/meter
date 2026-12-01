@@ -173,6 +173,7 @@ final class HistoryRehearsal: XCTestCase {
         XCTAssertTrue(b.label.contains("1:53.7 /500 m"))
         XCTAssertTrue(b.label.contains("Session 4,950 m"))
         reveal("Delete", on: b, leading: false)
+        app.buttons["Delete from Meter only"].tap()
         XCTAssertFalse(b.exists)
         assertFirst("Earlier intervals C")
         clear()

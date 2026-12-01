@@ -57,6 +57,7 @@ final class NewWorkoutWriter {
 
     @discardableResult
     func save(_ draft: WorkoutDraft, in container: ModelContainer,
+              exports: HealthExports? = nil, timing: HealthSpan? = nil,
               commit: (ModelContext) throws -> Void = { try $0.save() }) throws -> Bool {
         guard !isSaving, !finished else { return false }
         isSaving = true
@@ -74,6 +75,7 @@ final class NewWorkoutWriter {
         if let found = existing.first {
             guard existing.count == 1, let attempted, attempted.matches(found) else { throw Failure.collision }
             guard values.matches(found) else { throw Failure.earlierSave }
+            exports?.deliverNew(id, in: container)
             finished = true
             return true
         }
@@ -95,13 +97,18 @@ final class NewWorkoutWriter {
         workout.id = id
         workout.sessionElapsedMs = values.sessionElapsedMs
         context.insert(workout)
+        let staged = exports?.prepareNew(values, timing: timing)
         attempted = values
         do {
             try commit(context)
         } catch {
             context.rollback()
+            if let staged, (try? ModelContext(container).fetchCount(lookup)) == 0 {
+                exports?.cancelNew(id, intent: staged)
+            }
             throw error
         }
+        if staged != nil { exports?.deliverNew(id, in: container) }
         finished = true
         return true
     }

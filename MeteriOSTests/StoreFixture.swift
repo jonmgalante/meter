@@ -7,7 +7,10 @@ extension XCTestCase {
     func disposableStore(prior: Bool = false) throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("MeterBackupTest-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
-        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+        addTeardownBlock { [weak self] in
+            if self?.testRun?.totalFailureCount == 0 { try FileManager.default.removeItem(at: directory) }
+            else { print("Retained disposable store at \(directory.path)") }
+        }
         let url = directory.appendingPathComponent("default.store")
         if prior {
             let fixture = try XCTUnwrap(Bundle(for: ExportTests.self).url(forResource: "ReviewedFixture", withExtension: "sqlite"))

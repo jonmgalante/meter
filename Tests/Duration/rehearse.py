@@ -107,6 +107,7 @@ def candidate_checks(root, device):
     cold_opens(device, root / "rc-build" / PRODUCT, root)
     run(["xcodebuild", "-project", "Meter.xcodeproj", "-scheme", "MeteriOS", "-configuration", "Debug", "-jobs", "2", "-destination", "id=" + device,
          "-parallel-testing-enabled", "NO", "-derivedDataPath", root / "tests", "-resultBundlePath", root / "OperationsFinal.xcresult",
+         "-only-testing:MeteriOSTests/DurationWorkoutTests", "-only-testing:MeteriOSTests/WorkoutChangeTests",
          "test", "ONLY_ACTIVE_ARCH=YES", "CODE_SIGNING_ALLOWED=NO"], root / "OperationsFinal.log")
     result(root, "OperationsFinal", 25)
 
