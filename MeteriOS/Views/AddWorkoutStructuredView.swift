@@ -10,6 +10,11 @@ struct AddWorkoutStructuredView: View {
 
     @State private var totalMetersText: String = ""
     @State private var notes: String = ""
+    @State private var timing: HealthSpan?
+    @State private var reviewTiming = false
+    @State private var saving = false
+    @State private var proposedID = UUID()
+    @State private var saveError: String?
 
     @State private var pieces: [PieceDraft] = [
         PieceDraft(orderIndex: 0, repsText: "1", metersText: "2000", restText: "", splitText: "")
@@ -63,6 +68,15 @@ struct AddWorkoutStructuredView: View {
                 TextField("Anything else…", text: $notes, axis: .vertical)
                     .lineLimit(3...6)
             }
+            if HealthExports.shared.automatic {
+                Section("Apple Health") {
+                    Text(timing == nil ? "Distance alone at noon · \(TimeZone.current.identifier)" : "Confirmed actual timing")
+                    if Calendar.current.isDateInToday(date) {
+                        Button("Just finished this session") { reviewTiming = true }
+                    }
+                    if timing != nil { Button("Use distance alone") { timing = nil } }
+                }
+            }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
@@ -72,9 +86,16 @@ struct AddWorkoutStructuredView: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") { save() }
-                    .disabled(!canSave)
+                    .disabled(!canSave || saving)
             }
         }
+        .onChange(of: date) { timing = nil }
+        .sheet(isPresented: $reviewTiming) {
+            HealthTimingForm(rowDay: date, zone: .current, elapsed: nil, previous: timing, justCompleted: true) { timing = $0 }
+        }
+        .alert("Could not save workout", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
+            Button("OK") {}
+        } message: { Text(saveError ?? "") }
     }
 
     private var piecesTotalMeters: Int? {
@@ -94,19 +115,22 @@ struct AddWorkoutStructuredView: View {
     }
 
     private func save() {
-        guard let totalMeters = Int(totalMetersText) else { return }
+        guard !saving, let totalMeters = Int(totalMetersText) else { return }
+        saving = true
 
         let pieceModels: [ErgPiece] = pieces.compactMap { d in
             guard let reps = Int(d.repsText), let meters = d.metersMeters else { return nil }
             let rest = TimeFormat.parseRestSeconds(d.restText)
             let split = TimeFormat.parseSplitSeconds(d.splitText)
-            return ErgPiece(
+            let piece = ErgPiece(
                 orderIndex: d.orderIndex,
                 reps: reps,
                 metersPerRep: meters,
                 restSeconds: rest,
                 avgSplitSecPer500: split
             )
+            piece.id = d.id
+            return piece
         }
         .sorted(by: { $0.orderIndex < $1.orderIndex })
 
@@ -117,9 +141,15 @@ struct AddWorkoutStructuredView: View {
             notes: notes,
             pieces: pieceModels
         )
+        workout.id = proposedID
 
-        context.insert(workout)
-        dismiss()
+        do {
+            try ManualWorkoutSave.insert(workout, span: timing, in: context.container, exports: .shared)
+            dismiss()
+        } catch {
+            saving = false
+            saveError = error.localizedDescription
+        }
     }
 }
 

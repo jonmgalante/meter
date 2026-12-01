@@ -6,11 +6,32 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXContainerItemProxy section */
+		BAC000000000000000000008 /* MeteriOS proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 12565D6A2F071E5000946063 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 12565D8E2F0752E500946063;
+			remoteInfo = MeteriOS;
+		};
+		AEA000000000000000000008 /* MeteriOS proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 12565D6A2F071E5000946063 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 12565D8E2F0752E500946063;
+			remoteInfo = MeteriOS;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		BAC000000000000000000002 /* MeteriOSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = MeteriOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AEA000000000000000000002 /* MeteriOSHealthExportUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = MeteriOSHealthExportUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		12565D8F2F0752E500946063 /* MeteriOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MeteriOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		BAC000000000000000000003 /* MeteriOSTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = MeteriOSTests; sourceTree = "<group>"; };
+		AEA000000000000000000003 /* MeteriOSHealthExportUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = "Tests/HealthExport/UI"; sourceTree = "<group>"; };
 		12565D902F0752E500946063 /* MeteriOS */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = MeteriOS;
@@ -19,6 +40,8 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		BAC000000000000000000005 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AEA000000000000000000005 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		12565D8C2F0752E500946063 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -33,6 +56,8 @@
 			isa = PBXGroup;
 			children = (
 				12565D902F0752E500946063 /* MeteriOS */,
+				BAC000000000000000000003 /* MeteriOSTests */,
+				AEA000000000000000000003 /* MeteriOSHealthExportUITests */,
 				12565D732F071E5000946063 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +66,8 @@
 			isa = PBXGroup;
 			children = (
 				12565D8F2F0752E500946063 /* MeteriOS.app */,
+				BAC000000000000000000002 /* MeteriOSTests.xctest */,
+				AEA000000000000000000002 /* MeteriOSHealthExportUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -48,6 +75,30 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		BAC000000000000000000001 /* MeteriOSTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BAC000000000000000000009;
+			buildPhases = (BAC000000000000000000004 /* Sources */, BAC000000000000000000005 /* Frameworks */, BAC000000000000000000006 /* Resources */);
+			buildRules = ();
+			dependencies = (BAC000000000000000000007 /* MeteriOS */);
+			fileSystemSynchronizedGroups = (BAC000000000000000000003 /* MeteriOSTests */);
+			name = MeteriOSTests;
+			productName = MeteriOSTests;
+			productReference = BAC000000000000000000002 /* MeteriOSTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		AEA000000000000000000001 /* MeteriOSHealthExportUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AEA000000000000000000009;
+			buildPhases = (AEA000000000000000000004 /* Sources */, AEA000000000000000000005 /* Frameworks */, AEA000000000000000000006 /* Resources */);
+			buildRules = ();
+			dependencies = (AEA000000000000000000007 /* MeteriOS */);
+			fileSystemSynchronizedGroups = (AEA000000000000000000003 /* MeteriOSHealthExportUITests */);
+			name = MeteriOSHealthExportUITests;
+			productName = MeteriOSHealthExportUITests;
+			productReference = AEA000000000000000000002 /* MeteriOSHealthExportUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		12565D8E2F0752E500946063 /* MeteriOS */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 12565D972F0752E500946063 /* Build configuration list for PBXNativeTarget "MeteriOS" */;
@@ -80,8 +131,11 @@
 				LastSwiftUpdateCheck = 2610;
 				LastUpgradeCheck = 2610;
 				TargetAttributes = {
+					BAC000000000000000000001 = {CreatedOnToolsVersion = 26.1.1; TestTargetID = 12565D8E2F0752E500946063; };
+					AEA000000000000000000001 = {CreatedOnToolsVersion = 26.1.1; TestTargetID = 12565D8E2F0752E500946063; };
 					12565D8E2F0752E500946063 = {
 						CreatedOnToolsVersion = 26.1.1;
+					SystemCapabilities = { com.apple.HealthKit = { enabled = 1; }; };
 					};
 				};
 			};
@@ -100,11 +154,15 @@
 			projectRoot = "";
 			targets = (
 				12565D8E2F0752E500946063 /* MeteriOS */,
+				BAC000000000000000000001 /* MeteriOSTests */,
+				AEA000000000000000000001 /* MeteriOSHealthExportUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		BAC000000000000000000006 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AEA000000000000000000006 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		12565D8D2F0752E500946063 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -115,6 +173,8 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		BAC000000000000000000004 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AEA000000000000000000004 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		12565D8B2F0752E500946063 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -124,7 +184,74 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		BAC000000000000000000007 /* MeteriOS */ = {isa = PBXTargetDependency; target = 12565D8E2F0752E500946063 /* MeteriOS */; targetProxy = BAC000000000000000000008 /* MeteriOS proxy */; };
+		AEA000000000000000000007 /* MeteriOS */ = {isa = PBXTargetDependency; target = 12565D8E2F0752E500946063 /* MeteriOS */; targetProxy = AEA000000000000000000008 /* MeteriOS proxy */; };
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		BAC00000000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jongalante.meter.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MeteriOS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MeteriOS";
+			};
+			name = Debug;
+		};
+		AEA00000000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jongalante.meter.healthExportUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MeteriOS;
+			};
+			name = Debug;
+		};
+		BAC00000000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jongalante.meter.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MeteriOS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MeteriOS";
+			};
+			name = Release;
+		};
+		AEA00000000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jongalante.meter.healthExportUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = MeteriOS;
+			};
+			name = Release;
+		};
 		12565D7B2F071E5200946063 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -246,11 +373,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = MeteriOS/MeteriOS.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 8GXZW5Y4V4;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Meter saves the rowing distance and indoor rowing workouts you choose to Apple Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -280,11 +409,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = MeteriOS/MeteriOS.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 8GXZW5Y4V4;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Meter saves the rowing distance and indoor rowing workouts you choose to Apple Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -313,6 +444,18 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		BAC000000000000000000009 /* Build configuration list for MeteriOSTests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (BAC00000000000000000000A /* Debug */, BAC00000000000000000000B /* Release */);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AEA000000000000000000009 /* Build configuration list for MeteriOSHealthExportUITests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (AEA00000000000000000000A /* Debug */, AEA00000000000000000000B /* Release */);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		12565D6D2F071E5000946063 /* Build configuration list for PBXProject "Meter" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
