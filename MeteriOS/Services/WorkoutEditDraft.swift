@@ -205,7 +205,7 @@ struct WorkoutDraft: Identifiable {
     }
 
     var values: NewWorkout? {
-        guard let total = Int(totalText), total >= 0 else { return nil }
+        guard let total = Int(totalText), let knownWorkMeters, total >= knownWorkMeters else { return nil }
         let elapsed: Int64?
         do { elapsed = try PieceDraft.clock(elapsedText, field: "session elapsed time") } catch { return nil }
         var groups: [NewWorkout.Group] = []
@@ -213,20 +213,15 @@ struct WorkoutDraft: Identifiable {
             guard let p = try? piece.record(over: nil, order: groups.count) else { return nil }
             groups.append(NewWorkout.Group(id: p.id, reps: p.reps, meters: p.meters, rest: p.rest, split: p.split, outcome: p.outcome))
         }
-        let known = groups.compactMap { $0.outcome.workMeters(reps: $0.reps, metersPerRep: $0.meters) }
-        guard GroupOutcome.sum(known) != nil else { return nil }
         return NewWorkout(id: id, day: Calendar.current.startOfDay(for: date), total: total, notes: notes, groups: groups, sessionElapsedMs: elapsed)
     }
 
+    var knownWorkMeters: Int? {
+        GroupOutcome.sum(pieces.compactMap(\.totalMeters))
+    }
+
     var workMeters: Int? {
-        var sum = 0
-        for piece in pieces {
-            guard let work = piece.totalMeters else { return nil }
-            let (total, overflow) = sum.addingReportingOverflow(work)
-            guard !overflow else { return nil }
-            sum = total
-        }
-        return sum
+        GroupOutcome.sum(pieces.map(\.totalMeters))
     }
 
     func edited(_ original: WorkoutRecord, calendar: Calendar = .current) throws -> WorkoutRecord {

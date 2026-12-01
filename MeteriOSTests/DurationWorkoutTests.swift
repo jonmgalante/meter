@@ -107,8 +107,13 @@ final class DurationWorkoutTests: XCTestCase {
         let thousands = PieceDraft(repsText: "4", metersText: "1k", restText: "2:30")
         let short = PieceDraft(repsText: "10", metersText: "250", restText: "0:45")
         draft.pieces = [six, timed("30:00", reps: 1), thousands, short]
+        XCTAssertEqual(draft.knownWorkMeters, 12500)
         XCTAssertNil(draft.workMeters)
         XCTAssertNil(draft.values)
+        draft.totalText = "12499"
+        XCTAssertNil(draft.values)
+        draft.totalText = "12500"
+        XCTAssertEqual(draft.values?.total, 12500)
         draft.totalText = "19000"
         let store = try open()
         XCTAssertTrue(try NewWorkoutWriter().save(draft, in: store))
@@ -130,6 +135,52 @@ final class DurationWorkoutTests: XCTestCase {
         XCTAssertTrue(criteria.predicate()(row))
         criteria.duration = 300000
         XCTAssertFalse(criteria.predicate()(row))
+    }
+
+    func testUnknownTimedDistanceAndMeasuredZeroHaveDifferentWorkTotals() {
+        var draft = WorkoutDraft()
+        draft.pieces = [timed("5:00", reps: 2)]
+        XCTAssertNil(draft.values)
+        XCTAssertEqual(draft.knownWorkMeters, 0)
+        XCTAssertNil(draft.workMeters)
+        draft.totalText = "1800"
+        XCTAssertEqual(draft.values?.total, 1800)
+        XCTAssertNil(draft.values?.groups.first?.outcome.achievedGroupMeters)
+
+        draft.pieces[0].distanceEntry = .total
+        draft.pieces[0].achievedText = "0"
+        XCTAssertEqual(draft.workMeters, 0)
+        XCTAssertEqual(draft.values?.groups.first?.outcome.achievedGroupMeters, 0)
+    }
+
+    func testRepeatRequiresAnExplicitTotalUntilEveryTimedGroupHasADistance() {
+        let intervals = ErgPiece(orderIndex: 0, reps: 4, metersPerRep: 1000)
+        let timedGroup = ErgPiece(orderIndex: 1, reps: 2, metersPerRep: 0)
+        timedGroup.targetDurationMsPerRep = 300000
+        timedGroup.achievedGroupMeters = 1900
+        let source = ErgWorkout(startDate: .now, totalMeters: 6400, pieces: [intervals, timedGroup])
+        var draft = WorkoutDraft(repeating: StoredWorkout(source).record)
+        XCTAssertEqual(draft.knownWorkMeters, 4000)
+        XCTAssertNil(draft.workMeters)
+        XCTAssertEqual(draft.totalText, "")
+        XCTAssertNil(draft.values)
+
+        draft.pieces[1].distanceEntry = .byRep
+        draft.pieces[1].repMetersText = "950, 1025"
+        XCTAssertEqual(draft.totalText, "5975")
+        draft.pieces[1].distanceEntry = .unknown
+        XCTAssertEqual(draft.totalText, "")
+        draft.totalText = "3999"
+        XCTAssertNil(draft.values)
+        draft.totalText = "4100"
+        XCTAssertEqual(draft.values?.total, 4100)
+        draft.pieces[1].distanceEntry = .total
+        draft.pieces[1].achievedText = "100"
+        XCTAssertEqual(draft.workMeters, 4100)
+        XCTAssertEqual(draft.values?.total, 4100)
+        draft.pieces[1].achievedText = "101"
+        XCTAssertEqual(draft.totalText, "4100")
+        XCTAssertNil(draft.values)
     }
 
     func testTimedTotalAndUnequalRepsRepeatEditUndoPreserveRawOutcomes() throws {

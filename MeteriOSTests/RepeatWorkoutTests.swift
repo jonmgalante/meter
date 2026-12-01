@@ -94,6 +94,55 @@ final class RepeatWorkoutTests: XCTestCase {
             fresh.pieces.removeAll()
             XCTAssertEqual(fresh.workMeters, 0)
             XCTAssertEqual(fresh.totalText, "")
+            fresh.totalText = "0"
+            XCTAssertEqual(fresh.values?.total, 0)
+            XCTAssertEqual(fresh.values?.groups, [])
+        }
+    }
+
+    func testNewSessionMinimumAndNotesOnlyEditOfAnUndercountedWorkout() throws {
+        let url = try disposableURL()
+        try withStore(url) { store in
+            let group = ErgPiece(orderIndex: -7, reps: 4, metersPerRep: 1000, restSeconds: 0,
+                                 avgSplitSecPer500: 113.712345678)
+            let old = ErgWorkout(startDate: Date(timeIntervalSinceReferenceDate: 12345678.375),
+                                 title: "Legacy intervals", totalMeters: 1000, pieces: [group])
+            old.dayKey = Date(timeIntervalSinceReferenceDate: 12300000.125)
+            store.mainContext.insert(old)
+            try store.mainContext.save()
+            let original = StoredWorkout(old)
+            let tokens = try transactions(store.mainContext).map(\.token)
+
+            let repeated = WorkoutDraft(repeating: original.record)
+            XCTAssertEqual(repeated.totalText, "4000")
+            for var draft in [manual(), repeated] {
+                XCTAssertEqual(draft.knownWorkMeters, 4000)
+                draft.totalText = "1000"
+                XCTAssertNil(draft.values)
+                XCTAssertThrowsError(try NewWorkoutWriter().save(draft, in: store))
+                draft.totalText = "4000"
+                XCTAssertEqual(draft.values?.total, 4000)
+                draft.totalText = "5000"
+                XCTAssertEqual(draft.values?.total, 5000)
+            }
+            XCTAssertEqual(try transactions(store.mainContext).map(\.token), tokens)
+
+            let edit = try WorkoutEditSession(selecting: original.target, in: store.mainContext)
+            var form = WorkoutDraft(original.record)
+            form.notes = "Corrected notes"
+            XCTAssertTrue(try edit.save(form, in: store.mainContext))
+            var expected = original.record
+            expected.notes = form.notes
+            try withStore(url) { reopened in
+                let rows = try reopened.mainContext.fetch(FetchDescriptor<ErgWorkout>())
+                XCTAssertEqual(rows.count, 1)
+                let saved = StoredWorkout(try XCTUnwrap(rows.first))
+                XCTAssertEqual(saved.record, expected)
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = .sortedKeys
+                XCTAssertEqual(try encoder.encode([saved.target.row] + saved.pieceRows),
+                               try encoder.encode([original.target.row] + original.pieceRows))
+            }
         }
     }
 
