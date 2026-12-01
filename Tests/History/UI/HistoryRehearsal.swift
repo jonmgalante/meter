@@ -60,7 +60,7 @@ final class HistoryRehearsal: XCTestCase {
         let first = rows.firstMatch
         let label = first.label
         XCTAssertTrue(label.hasPrefix("Race rehearsal B"), label)
-        XCTAssertTrue(label.contains("1:53.7 /500 m"), label)
+        XCTAssertTrue(label.contains("Recorded pace 113.7 seconds per 500 meters"), label)
         let seconds = ProcessInfo.processInfo.systemUptime - start
         let note = String(format: "Full Workouts tab → search → read first matching split: %.3f s\n%@", seconds, label)
         let attachment = XCTAttachment(string: note)
@@ -170,7 +170,7 @@ final class HistoryRehearsal: XCTestCase {
         changeOrder(from: "Newest first", to: "Oldest first")
         assertFirst("Earlier intervals C")
         let b = row("Race rehearsal B")
-        XCTAssertTrue(b.label.contains("1:53.7 /500 m"))
+        XCTAssertTrue(b.label.contains("Recorded pace 113.7 seconds per 500 meters"))
         XCTAssertTrue(b.label.contains("Session 4,950 m"))
         reveal("Delete", on: b, leading: false)
         app.buttons["Delete from Meter only"].tap()
