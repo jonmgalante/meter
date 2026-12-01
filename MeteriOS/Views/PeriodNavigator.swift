@@ -1,39 +1,45 @@
 import SwiftUI
 
 struct PeriodNavigator: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let label: String
     let range: SummaryRange
     @Binding var anchorDate: Date
     let onChanged: () -> Void
 
     var body: some View {
-        HStack {
-            Button { shift(-1) } label: {
-                Image(systemName: "chevron.left")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
-            }
-            .buttonStyle(.plain)
-
-            Spacer()
+        HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: 8) {
+            arrow("chevron.left", label: actionLabels.previous) { shift(-1) }
 
             Text(label)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
 
-            Spacer()
-
-            Button { shift(+1) } label: {
-                Image(systemName: "chevron.right")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28)
-            }
-            .buttonStyle(.plain)
-            .disabled(!canGoForward)
-            .opacity(canGoForward ? 1 : 0.35)
+            arrow("chevron.right", label: actionLabels.next) { shift(+1) }
+                .disabled(!canGoForward)
         }
+    }
+
+    private var actionLabels: (previous: LocalizedStringKey, next: LocalizedStringKey) {
+        switch range {
+        case .day: ("Previous day", "Next day")
+        case .week: ("Previous week", "Next week")
+        case .month: ("Previous month", "Next month")
+        case .year: ("Previous year", "Next year")
+        }
+    }
+
+    private func arrow(_ symbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.subheadline.weight(.semibold))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private var canGoForward: Bool {

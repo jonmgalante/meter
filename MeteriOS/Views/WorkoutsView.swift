@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct WorkoutsView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.modelContext) private var context
     @Environment(WorkoutDeletions.self) private var deletions
     @Query(sort: \ErgWorkout.startDate, order: .reverse) private var workouts: [ErgWorkout]
@@ -10,6 +11,7 @@ struct WorkoutsView: View {
     @State private var showingHealth = false
     @State private var deleteSelection: StoredWorkout?
     @State private var showingFilters = false
+    @State private var showingOrder = false
     @State private var criteria = HistoryCriteria()
     @State private var path: [HistoryRowTarget] = []
     @State private var readError: String?
@@ -19,26 +21,19 @@ struct WorkoutsView: View {
             let days = criteria.sections(in: workouts)
             List {
                 Section {
-                    HStack {
-                        Button("Filters", systemImage: "line.3.horizontal.decrease") { showingFilters = true }
-                        Spacer()
-                        Menu {
-                            Picker("Order", selection: $criteria.oldestFirst) {
-                                Text("Newest first").tag(false)
-                                Text("Oldest first").tag(true)
-                            }
-                        } label: {
-                            Label(criteria.oldestFirst ? "Oldest first" : "Newest first", systemImage: "arrow.up.arrow.down")
-                        }
-                    }
-                    .buttonStyle(.borderless)
+                    historyControls
                     if criteria != HistoryCriteria() {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(criteria.descriptions.joined(separator: " · "))
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
-                            Button("Clear Filters") { criteria = HistoryCriteria() }
-                                .buttonStyle(.borderless)
+                            Button { criteria = HistoryCriteria() } label: {
+                                Text("Clear Filters")
+                                    .foregroundStyle(.primary)
+                                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -114,6 +109,85 @@ struct WorkoutsView: View {
                 get: { readError != nil }, set: { if !$0 { readError = nil } }
             )) { Button("OK") {} } message: { Text(readError ?? "") }
         }
+    }
+
+    private var historyControls: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            filtersButton
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            sortButton
+        }
+        .buttonStyle(.plain)
+        .tint(.primary)
+    }
+
+    private var filtersButton: some View {
+        Button { showingFilters = true } label: {
+            controlLabel("Filters", systemImage: "line.3.horizontal.decrease")
+        }
+    }
+
+    private var sortButton: some View {
+        Button { showingOrder = true } label: {
+            controlLabel(orderTitle(criteria.oldestFirst), systemImage: "arrow.up.arrow.down")
+        }
+        .accessibilityHint("Choose the order of workouts")
+        .popover(isPresented: $showingOrder) {
+            VStack(alignment: .leading, spacing: 0) {
+                orderOption(oldestFirst: false)
+                Divider()
+                orderOption(oldestFirst: true)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 16)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private func orderTitle(_ oldestFirst: Bool) -> LocalizedStringKey {
+        oldestFirst ? "Oldest first" : "Newest first"
+    }
+
+    private func orderOption(oldestFirst: Bool) -> some View {
+        let selected = criteria.oldestFirst == oldestFirst
+        return Button {
+            criteria.oldestFirst = oldestFirst
+            showingOrder = false
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark")
+                    .font(.body.weight(.semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .opacity(selected ? 1 : 0)
+                    .accessibilityHidden(true)
+                Text(orderTitle(oldestFirst))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func controlLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        HStack(spacing: 8) {
+            if !dynamicTypeSize.isAccessibilitySize {
+                Image(systemName: systemImage)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(.primary)
+        .multilineTextAlignment(.leading)
+        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private func remove(_ source: StoredWorkout, both: Bool) {
