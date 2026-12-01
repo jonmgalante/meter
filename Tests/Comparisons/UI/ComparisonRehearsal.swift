@@ -38,10 +38,10 @@ final class ComparisonRehearsal: XCTestCase {
         compare.tap()
         XCTAssertTrue(app.navigationBars["Compare similar"].waitForExistence(timeout: 8))
         XCTAssertTrue(tab.isSelected)
-        XCTAssertTrue(app.staticTexts["Best estimate"].exists)
-        XCTAssertTrue(app.staticTexts["2 tied results"].exists)
-        let calculated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '≈ 16:00'")).firstMatch
-        XCTAssertTrue(calculated.exists)
+        let benchmark = app.descendants(matching: .any).matching(identifier: "benchmark-prior").firstMatch
+        XCTAssertTrue(benchmark.waitForExistence(timeout: 6))
+        XCTAssertTrue(benchmark.label.contains("Best prior estimate") && benchmark.label.contains("16 minutes"))
+        XCTAssertTrue(benchmark.label.contains("2 tied prior results"))
         let prior = comparisonRow(in: app)
         for _ in 0..<5 where !prior.exists || !prior.isHittable { app.swipeUp() }
         XCTAssertTrue(prior.isHittable)
@@ -83,11 +83,14 @@ final class ComparisonRehearsal: XCTestCase {
         app.navigationBars.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Earlier tie A"].waitForExistence(timeout: 8))
         app.navigationBars["Earlier tie A"].buttons.firstMatch.tap()
+        let benchmark = app.descendants(matching: .any).matching(identifier: "benchmark-prior").firstMatch
+        for _ in 0..<8 where !benchmark.isHittable { app.swipeDown() }
+        XCTAssertTrue(benchmark.label.contains("Best prior estimate"))
+        XCTAssertFalse(benchmark.label.contains("tied prior results"))
         let best = app.staticTexts["Personal best"]
-        for _ in 0..<5 where !best.isHittable { app.swipeDown() }
-        XCTAssertTrue(best.exists)
+        for _ in 0..<8 where !best.isHittable { app.swipeUp() }
+        XCTAssertTrue(best.isHittable)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '15:59.007'")).firstMatch.exists)
-        XCTAssertFalse(app.staticTexts["2 tied results"].exists)
         app.terminate()
     }
 

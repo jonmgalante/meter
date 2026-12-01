@@ -21,25 +21,53 @@ struct WorkoutComparisonView: View {
                                            description: Text(error.localizedDescription))
                 case .success(.some(let report)):
                     List {
+                        Section("Prior benchmark") {
+                            benchmarkRow("Selected result", session: report.selected, score: report.selectedScore)
+                                .accessibilityIdentifier("benchmark-selected")
+                            if let benchmark = report.benchmark {
+                                benchmarkRow(benchmark.score.estimated ? "Best prior estimate" : "Best prior measured result",
+                                             session: benchmark.leader.session, score: benchmark.score,
+                                             note: benchmarkNote(benchmark))
+                                    .accessibilityIdentifier("benchmark-prior")
+                                if let difference = benchmark.difference {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(benchmark.score.estimated ? "Estimated difference" : "Difference")
+                                            .font(.subheadline).foregroundStyle(.secondary)
+                                        Text(difference).font(.headline)
+                                    }
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier("benchmark-difference")
+                                } else if report.selectedScore != nil {
+                                    Text("A difference requires two measured results or two split estimates.")
+                                }
+                            } else if report.selected.day == nil {
+                                Text("The selected date is unavailable, so earlier results cannot be identified.")
+                            } else {
+                                if report.earlierCount == 0 { Text("No prior match") }
+                                else if report.last.isEmpty { Text("No complete prior result") }
+                                if let note = report.selected.rankingNote { Text(note) }
+                            }
+                            if report.hasUnorderedPeers {
+                                Text("Same-day matches with unknown order are excluded from the benchmark.")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
                         Section("Selected workout") {
                             if !report.selected.title.isEmpty { Text(report.selected.title).font(.headline) }
                             Text(report.selected.planLabel)
-                            Text(stamp(report.selected)).foregroundStyle(.secondary)
                             if let metric = ComparisonScore.metric(for: report.selected.pieces) {
-                                LabeledContent(metric.label, value: report.selectedScore?.text ?? "Result unavailable")
+                                Text(metric.label).font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
-                        Section("Earlier results") {
-                            if report.last.isEmpty {
-                                Text(report.earlierCount == 0 ? "No prior match" : "No complete prior result")
-                            } else {
+                        if !report.last.isEmpty {
+                            Section("Earlier results") {
                                 results(report.last, label: report.last.count == 1 ? "Last comparable result" : "Last comparable date")
-                            }
-                            if let note = report.selected.rankingNote {
-                                Text(note).foregroundStyle(.secondary)
-                            } else {
-                                results(report.best, label: "Personal best", showTies: true)
-                                results(report.bestEstimate, label: "Best estimate", showTies: true)
+                                if report.best.count > 1 || report.benchmark?.score.estimated == true {
+                                    results(report.best, label: "Personal best", showTies: true)
+                                }
+                                if report.bestEstimate.count > 1 || report.benchmark?.score.estimated == false {
+                                    results(report.bestEstimate, label: "Best estimate", showTies: true)
+                                }
                             }
                         }
                         if !report.chart.isEmpty {
@@ -93,6 +121,29 @@ struct WorkoutComparisonView: View {
     private func stamp(_ session: ComparisonSession) -> String {
         if let time = session.time { return time.formatted(date: .abbreviated, time: .shortened) }
         return session.day?.formatted(date: .abbreviated, time: .omitted) ?? "Date unavailable"
+    }
+
+    private func benchmarkRow(_ title: String, session: ComparisonSession, score: ComparisonScore?,
+                              note: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.subheadline).foregroundStyle(.secondary)
+            if let score {
+                Text(score.text).font(.title2.weight(.semibold)).monospacedDigit()
+                    .accessibilityLabel(score.spokenValue)
+                Text(score.sourceDescription).font(.subheadline)
+            } else {
+                Text("Result unavailable").font(.headline)
+            }
+            Text(stamp(session)).font(.subheadline).foregroundStyle(.secondary)
+            if let note { Text(note).font(.footnote) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func benchmarkNote(_ benchmark: WorkoutComparison.Benchmark) -> String? {
+        if benchmark.tieCount > 1 { return "\(benchmark.tieCount) tied prior results" }
+        guard benchmark.onlyPriorOfSource else { return nil }
+        return benchmark.score.estimated ? "Only prior estimate" : "Only prior measured result"
     }
 
     @ViewBuilder

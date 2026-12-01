@@ -60,8 +60,11 @@ import XCTest
         let compare = app.buttons["Compare similar"]
         reveal(compare)
         compare.tap()
-        XCTAssertTrue(app.staticTexts["Best estimate"].waitForExistence(timeout: 7))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '15:32'")).firstMatch.exists)
+        let prior = app.descendants(matching: .any).matching(identifier: "benchmark-prior").firstMatch
+        XCTAssertTrue(prior.waitForExistence(timeout: 7))
+        XCTAssertTrue(prior.label.contains("Best prior estimate") && prior.label.contains("15 minutes, 32 seconds"))
+        let delta = app.descendants(matching: .any).matching(identifier: "benchmark-difference").firstMatch
+        XCTAssertTrue(delta.label.contains("8 seconds slower"))
         capture("05 Comparison")
         app.buttons["Clear comparison"].tap()
         XCTAssertEqual(search.value as? String, "4x1k 2:30")
