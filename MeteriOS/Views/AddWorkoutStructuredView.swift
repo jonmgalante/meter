@@ -27,20 +27,22 @@ struct AddWorkoutStructuredView: View {
                 DatePicker("Date", selection: $draft.date, displayedComponents: [.date])
                 if edit != nil {
                     TextField("Title", text: $draft.title)
+                    TextField("Total meters (e.g. 6000)", text: $draft.totalText)
+                        .keyboardType(.numberPad)
+                } else {
+                    newSessionTotal
                 }
-                TextField("Total meters (e.g. 6000)", text: $draft.totalText)
-                    .keyboardType(.numberPad)
                 VStack(alignment: .leading) {
                     Text("Session elapsed time (including rest)").font(.subheadline)
                     TextField("m:ss.fff", text: $draft.elapsedText)
                         .accessibilityIdentifier("session-elapsed")
                 }
-                if !draft.pieces.isEmpty, let work = draft.workMeters {
+                if edit != nil, !draft.pieces.isEmpty, let work = draft.workMeters {
                     LabeledContent("Pieces total", value: Formatters.meters(work))
                     if let total = Int(draft.totalText), total > work {
                         LabeledContent("Extra", value: Formatters.meters(total - work))
                     }
-                } else if !draft.pieces.isEmpty {
+                } else if edit != nil, !draft.pieces.isEmpty {
                     Text("Work distance is unknown. Enter the session total in meters.").font(.footnote)
                 }
             }
@@ -121,6 +123,44 @@ struct AddWorkoutStructuredView: View {
         .alert("Couldn’t save workout", isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
         )) { Button("OK") {} } message: { Text(errorMessage ?? "") }
+    }
+
+    private var newSessionTotal: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Session total")
+                TextField("Session total in meters", text: $draft.totalText, prompt: Text("e.g. 6000"))
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+                    .accessibilityIdentifier("Total meters (e.g. 6000)")
+                Text("m")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            if !draft.pieces.isEmpty {
+                if let known = draft.knownWorkMeters {
+                    let total = Int(draft.totalText)
+                    LabeledContent("Known work", value: Formatters.meters(known))
+                        .font(.subheadline)
+                    if let total, total < known {
+                        Text("Enter at least \(Formatters.meters(known)) to include all known work.")
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    } else if draft.workMeters == nil {
+                        Text("Some work distances are unknown. Enter the session total in meters.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if let total, total > known {
+                        LabeledContent("Extra meters", value: Formatters.meters(total - known))
+                            .font(.subheadline)
+                    }
+                } else {
+                    Text("The combined work distance is too large. Check the pieces.")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
     }
 
     private var canSave: Bool {
