@@ -10,13 +10,7 @@ struct RootView: View {
                 Divider()
             }
 
-            TabView {
-                SummaryView(initialRange: .month, initialDate: Date())
-                    .tabItem { Label("Summary", systemImage: "heart.text.square") }
-
-                WorkoutsView()
-                    .tabItem { Label("Workouts", systemImage: "list.bullet") }
-            }
+            WorkoutTabs()
         }
         .environment(deletions)
     }

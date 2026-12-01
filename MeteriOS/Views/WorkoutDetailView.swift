@@ -64,6 +64,7 @@ struct WorkoutDetailView: View {
                     guard repeatDraft == nil else { return }
                     repeatDraft = WorkoutDraft(repeating: StoredWorkout(workout).record)
                 }
+                WorkoutComparisonButton(workout: workout)
                 Spacer(minLength: 8)
             }
             .padding(.horizontal, HealthStyle.pageHorizontalPadding)
