@@ -125,7 +125,7 @@ final class RepeatRehearsal: XCTestCase {
         backToLog("Four thousands")
         app.tabBars.buttons["Summary"].tap()
         app.segmentedControls.buttons["D"].tap()
-        app.buttons["chevron.left"].firstMatch.tap()
+        app.buttons["Previous day"].firstMatch.tap()
         let old = row("Four thousands")
         XCTAssertTrue(old.waitForExistence(timeout: 4))
         old.tap()

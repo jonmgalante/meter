@@ -152,7 +152,7 @@ final class HistoryRehearsal: XCTestCase {
         app.buttons["Cancel"].tap()
         app.segmentedControls.buttons["D"].tap()
         XCTAssertTrue(text("9,650m").exists)
-        app.buttons["chevron.left"].firstMatch.tap()
+        app.buttons["Previous day"].firstMatch.tap()
         let harbor = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Harbor easy'")).firstMatch
         XCTAssertTrue(harbor.waitForExistence(timeout: 5))
         harbor.tap()
