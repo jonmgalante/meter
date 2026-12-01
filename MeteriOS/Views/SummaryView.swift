@@ -25,7 +25,7 @@ struct SummaryView: View {
 
     var body: some View {
         let stats = Aggregation.buildStats(workouts: workouts, range: range, anchorDate: anchorDate)
-        let highlights = HighlightEngine.computeHighlights(workouts: workouts, anchorDate: anchorDate)
+        let highlights = HighlightEngine.computeHighlights(workouts: workouts, anchorDate: Date())
 
         let bucketCount = stats.buckets.count
         let hasChartData = bucketCount >= 2 && stats.buckets.contains(where: { $0.totalDistance > 0 })
